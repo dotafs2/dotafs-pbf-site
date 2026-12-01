@@ -37,6 +37,7 @@
                 <a class="level-3" href="#summary">总结与自测</a>
                 <a class="level-3" href="#glossary">术语表 Glossary</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a>
                 <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
@@ -71,6 +72,7 @@
                 <a class="level-3" href="#summary">总结与自测</a>
                 <a class="level-3" href="#glossary">术语表 Glossary</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a>
                 <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
                 <a class="level-4" href="#chaos-cc">convex vs convex：GJK → EPA</a>
                 <a class="level-4" href="#chaos-sat">SATPenetration 的符号</a>
@@ -1226,6 +1228,56 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                         </details>                         
                     </section>                     
                     <h2 id="engineering">第二部分　物理引擎的工程实现</h2>
+                    <h3 id="havok-single-thread-step">Havok 的一帧怎么走（单线程）</h3>
+                    <p>下面用 C++ 风格的伪代码走一遍农舍的离散步进。从 <code>HavokTick</code> 收到 <code>dt</code> 开始，先积分，再更新接触，最后推进时间。<a href="#havok-jobs">对照后面的 Havok 调用树</a>。</p>
+                    <pre aria-label="Havok 单线程离散步进 C++ 伪代码"><code>void ABFVFarmActor::HavokTick(float dt) {
+    syncInputsToHavok();
+    bfvStep(world, dt);
+    syncResultsFromHavok();
+}
+
+void bfvStep(World&amp; world, float dt) {
+    world.stepDeltaTime(dt);  // 进入下面的离散步进
+}
+
+void stepDeltaTime(World&amp; world, float dt) {
+    // 1. integrate / integrateIsland
+    // 用上一步留下的接触，推进每个活动岛。
+    for (Island&amp; island : world.activeIslands) {
+        auto velocities = _buildAccumulators(island.bodies, dt);
+
+        // _buildJacobianElements 组装求解器要处理的表。
+        ConstraintRows rows;
+        for (const Contact&amp; contact : island.contacts) {
+            addContactRows(rows, contact);  // 两个物体、接触点和方向
+        }
+        for (const Joint&amp; joint : island.joints) {
+            addJointRows(rows, joint);  // 哪些移动或转动需要限制
+        }
+
+        // hkSolveConstraints 反复扫表，每算一条就更新速度。
+        for (int i = 0; i &lt; solverIterations; ++i) {
+            for (ConstraintRow&amp; row : rows) {
+                auto impulse = solveImpulse(row, velocities, dt);
+                applyImpulse(row, impulse, velocities);
+            }
+        }
+
+        writeBackVelocities(island.bodies, velocities);
+        integratePoses(island.bodies, dt);
+        updateBounds(island.bodies);
+    }
+
+    // 2. collide 用刚体的新位置更新接触。
+    for (const Pair&amp; pair : broadPhase(world)) {
+        updateContacts(world, pair);  // GJK、EPA 属于这里的窄相阶段
+    }
+    removeStaleContacts(world);
+
+    // 3. advanceTime
+    world.time += dt;
+}</code></pre>
+                    <p>先用已有接触算冲量，再用更新后的位姿找接触，留给下一步使用。同一轮里，如果先处理 A–B 再处理 B–C，第二条直接读 B 刚更新的速度。</p>
                     <h3 id="chaos">Chaos 遇到&ldquo;全都重叠&rdquo;时怎么做</h3> 
                     <p>读的是 UE 5.8 引擎源码 <code>Chaos/SAT.h</code> 和 <code>CollisionOneShotManifolds.cpp</code>。先说结论：<b>convex vs convex，Chaos 默认不用 SAT</b>，用的是 GJK + EPA；这里核对的另一条 SAT 路径用于 convex vs triangle（地形、三角网格），开关是 <code>p.Chaos.Collision.UseConvexTriangleGJKSAT</code>，默认打开。</p> 
                     <section class="problems" aria-label="本节的二维计算题" data-topic="chaos"> 
