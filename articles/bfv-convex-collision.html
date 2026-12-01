@@ -282,6 +282,9 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                         </div>
                         <figcaption>二维凸包。蓝线是当前连好的边，遇到红色虚线标出的拐弯时，检查要弹掉哪个点。</figcaption>
                     </figure>
+                    <p id="hull-2d-inside-outside"><b>二维怎么判内外。</b> 沿凸包逆时针走。对每条边 <code>A → B</code>，算它和 <code>A → X</code> 的叉积 <code>s = (B − A) × (X − A)</code>。<code>s &gt; 0</code> 表示点 <code>X</code> 在边的左侧。每条边都为正就是内部，任何一条为负就是外部。所有边都非负、至少有一条等于零，点在边界上。</p>
+                    <p>看图里最后的三角形。<code>X = (2, 1)</code> 对三条边的叉积都是 <code>4</code>，所以在里面。把它挪到 <code>(2, −1)</code>，光算底边 <code>P → U</code> 就得到 <code>4 × (−1) = −4</code>，所以在外面。测整个模型时，把它的顶点换到同一个坐标系，只要每个顶点都在内部或边界上，模型就被这个凸包完整包住。</p>
+
                     <p>三维可以用增量法，直接按给定顺序加点。先拿四个不共面的点搭一个四面体。加新点时，把它能看到的面拆掉，再沿洞口的每条边补一张连到新点的三角面。点落在壳内或壳上时，外壳保持原样。</p>
                     <figure id="hull-walkthrough-3d" data-hull-demo="3d">
                         <div class="stage">
@@ -298,6 +301,9 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <a href="https://cs.uwaterloo.ca/~alubiw/CS763/2022/CS763-Lecture6-final.pdf">三维增量凸包讲义</a>
                         </figcaption>
                     </figure>
+                    <p id="hull-3d-inside-outside"><b>三维怎么判内外。</b> 每个三角面取一个朝壳外的法线 <code>n</code> 和面上的一点 <code>A</code>。算 <code>s = n · (X − A)</code>。每个面都为负就是内部，任何一个面为正就是外部。所有面都非正、至少有一个等于零，点在壳上。可以用面上两条边做叉积求法线，再用一个已知的内点校准方向。</p>
+                    <p>图里的面 <code>ABD</code> 可以用外法线 <code>n = (0, 1, −3)</code>。对新点 <code>E</code>，<code>E − A = (5, 2, −1)</code>，点积是 <code>2 + 3 = 5</code>。只看这一个面，就知道 <code>E</code> 在壳外。在同一个面上，<code>F = (0, 0, 0)</code> 算得 <code>1 − 3 = −2</code>。另外三个面的结果也为负，所以 <code>F</code> 在初始四面体内部。要判断整个模型是否被包住，就把这套测试用到模型的每个顶点。有顶点在外面时，还可以用 <a href="#gjk">GJK</a> 判断两个凸体是否仍然相交。</p>
+
                     <p>现在把左边的两个多边形拖开。看它们之间最短的那根箭头，再看右边从原点指向差集边界的箭头，两根箭头给出同一个差向量。</p> 
                     <figure id="origin-2d"> 
                         <div class="stage"> 
