@@ -7,6 +7,19 @@
         <meta name="description" content="拖动两个凸包，逐步查看分离轴、最近点、穿透深度，以及 GSK 如何复用上一帧的结果。"> 
         <style>:root { color-scheme: dark; --canvas: #1b1d1c; --reading: #222423; --rail: #171918; --text: #d6d3cd; --heading: #f0ede7; --muted: #acada8; --accent: #a7b5ab; --line: rgb(232 232 228 / 14%); --tint: rgb(232 232 228 / 5%); --a: #7fa7c9; --b: #d9a55b; --ok: #93b88a; --bad: #d27c6e; --sans: "Noto Sans SC","PingFang SC","Microsoft YaHei",sans-serif; --mono: "IBM Plex Mono",ui-monospace,Consolas,monospace; } * { box-sizing: border-box; } html { scroll-behavior: smooth; } body { margin: 0; background: var(--canvas); color: var(--text); font: 16px/1.75 var(--sans); } a { color: var(--accent); } a:focus-visible, button:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; } header.top { height: 54px; display: flex; align-items: center; gap: 18px; padding: 0 clamp(22px,2.6vw,52px); background: var(--rail); border-bottom: 1px solid var(--line); position: sticky; top: 0; z-index: 5; } header.top .site { color: var(--heading); font-weight: 500; } header.top .meta { color: var(--muted); font: 13px var(--mono); } .layout { display: grid; grid-template-columns: clamp(205px,16vw,266px) 1fr; min-height: calc(100vh - 54px); } nav.toc { position: sticky; top: 54px; align-self: start; max-height: calc(100vh - 54px); overflow: auto; background: var(--rail); border-right: 1px solid var(--line); padding: 18px 0; font-size: 14px; } nav.toc a { display: block; color: var(--muted); text-decoration: none; padding: 4px 18px 4px 16px; border-left: 2px solid transparent; line-height: 1.45; } nav.toc a.h3 { padding-left: 30px; font-size: 13px; } nav.toc a:hover { color: var(--text); } nav.toc a.on { color: var(--heading); border-left-color: var(--accent); background: var(--tint); } main { background: var(--reading); padding: 24px clamp(22px,2.6vw,52px) 80px; min-width: 0; } article p, article li, article blockquote { max-width: 72em; } .date { color: var(--muted); font: 13px var(--mono); margin-top: 8px; } h1 { color: var(--heading); font-weight: 500; font-size: clamp(26px,2.4vw,35px); line-height: 1.3; margin: 6px 0 10px; } h2 { color: var(--heading); font-weight: 500; font-size: 23px; margin: 34px 0 12px; padding-bottom: 6px; border-bottom: 1px solid var(--line); } h3 { color: var(--heading); font-weight: 500; font-size: 17px; margin: 22px 0 8px; } p { margin: 10px 0; } ul, ol { padding-left: 1.4em; } li { margin: 4px 0; } pre { background: var(--rail); border: 1px solid var(--line); padding: 12px 14px; overflow: auto; font: 14px/1.6 var(--mono); max-width: 72em; } pre code { background: none; padding: 0; } code { font: 0.9em var(--mono); background: var(--tint); padding: 1px 5px; border-radius: 3px; } .table-wrap { overflow-x: auto; margin: 12px 0; } table { border-collapse: collapse; width: 100%; font-size: 15px; } th, td { padding: 7px 12px; border-bottom: 1px solid var(--line); text-align: left; vertical-align: top; } th { color: var(--heading); background: var(--tint); font-weight: 500; } blockquote { margin: 12px 0; padding: 2px 14px; border-left: 2px solid var(--line); color: var(--muted); } figure { margin: 16px 0 22px; max-width: 1100px; } .stage { background: var(--rail); border: 1px solid var(--line); position: relative; } .stage canvas { display: block; width: 100%; touch-action: none; cursor: grab; } .stage canvas.drag { cursor: grabbing; } .bar { display: flex; flex-wrap: wrap; gap: 10px 18px; align-items: center; padding: 10px 12px; border-top: 1px solid var(--line); font-size: 14px; color: var(--muted); } .bar label { display: flex; align-items: center; gap: 8px; } .bar input[type=range] { width: 160px; accent-color: var(--accent); } .bar button { background: var(--tint); color: var(--heading); border: 1px solid var(--line); padding: 4px 12px; font: 14px var(--sans); cursor: pointer; } .bar button:hover { border-color: var(--accent); } .bar button:disabled { opacity: .48; cursor: default; } #eRot { width: clamp(88px,24vw,160px); } #eRotValue { min-width: 4ch; text-align: right; font-variant-numeric: tabular-nums; } .epa-contact-examples { display: grid; grid-template-columns: repeat(auto-fit,minmax(min(100%,225px),1fr)); gap: 12px 24px; max-width: 720px; } .epa-contact-examples svg { display: block; width: 100%; max-width: 340px; background: var(--rail); font: 13px var(--sans); } .epa-contact-examples span { display: block; margin-top: 4px; color: var(--text); font-size: 14px; } .epa-measure { font-variant-numeric: tabular-nums; white-space: nowrap; font-weight: 600; } .epa-d { color: var(--ok); } .epa-h, .epa-vertex-b { color: var(--b); } .epa-gap, .epa-vertex-a { color: var(--a); } #epaReading { margin: 0; padding: 0 12px 12px; min-block-size: 2lh; } #eOut { font: 600 15px/1.5 var(--sans); padding-bottom: 4px; } .epa-tools>summary { cursor: pointer; font: 14px/1.5 var(--sans); color: var(--muted); padding: 5px 12px; } #eStep:enabled { border-color: var(--accent); } /* These figures share B and update above the EPA canvas while it is being dragged. */#o2Out, #gjkOut, #satOut { min-block-size: calc(3lh + 21px); } @media (max-width:1100px){ #o2Out {  min-block-size: calc(4lh + 21px); } } @media (max-width:600px){ #o2Out {  min-block-size: calc(7lh + 21px); }  #gjkOut, #satOut {  min-block-size: calc(5lh + 21px); }  article p code, article li code {  overflow-wrap: anywhere; } } @media (max-width:360px){ #o2Out {  min-block-size: calc(9lh + 21px); }  #satOut {  min-block-size: calc(7lh + 21px); } } @media (max-width:799px){ #epaReading {  min-block-size: 3lh; } } .readout { font: 13px/1.6 var(--mono); color: var(--text); padding: 10px 12px; border-top: 1px solid var(--line); white-space: pre-wrap; } figcaption { color: var(--muted); font-size: 14px; margin-top: 8px; } .key { display: inline-block; width: 10px; height: 10px; margin: 0 4px 0 10px; vertical-align: middle; } @media (max-width:799px){ .layout {  display: block; }  nav.toc {  display: none; }  main {  padding: 16px clamp(16px,3.4vw,26px) 60px; } } .top a { text-decoration: none; } .top a:hover, .top a:focus-visible { text-decoration: underline; } header.top a.site { font-family: var(--mono); font-weight: 600; letter-spacing: .06em; } [id] { scroll-margin-top: 68px; } .canvas-key:focus-visible { outline: 2px solid var(--accent); outline-offset: -2px; } .mobile-toc { display: none; } .readout { overflow-wrap: anywhere; } @media (max-width:799px){ .mobile-toc {  display: block;  margin: 12px 16px 0;  color: var(--muted);  font-size: 14px; }  .mobile-toc a {  display: block;  padding: .25em .75em; }  .mobile-toc summary {  cursor: pointer; } } @media (prefers-reduced-motion:reduce){ html {  scroll-behavior: auto; } } .exercise-help, .problems, .case-switch, .engine-example, .worker-figure { max-width: 54rem; } .exercise-help { color: var(--muted); } .problems { margin: 1.35rem 0 1.8rem; border-left: 2px solid var(--accent); padding-left: clamp(.65rem,2vw,1.1rem); } .problem-label { font-size: .88rem; font-weight: 550; color: var(--muted); margin: 0 0 .32rem; } .math-question { border-top: 1px solid var(--line); padding: .12rem 0; } .math-question summary, .engine-note summary { cursor: pointer; color: var(--heading); padding: .4rem 0; line-height: 1.65; overflow-wrap: anywhere; } .math-question summary::marker, .engine-note summary::marker { color: var(--accent); } summary:focus-visible, .case-radio:focus-visible+label { outline: 2px solid var(--accent); outline-offset: 2px; } .math-question[open] summary { color: var(--accent); } .math-question ol { margin: .35rem 0 .5rem; padding-left: 1.55rem; } .math-question .answer { margin: .35rem 0 .8rem; } .engine-note { margin: .7rem 0; color: var(--muted); max-width: 64rem; } .engine-note summary { font-size: .92rem; color: var(--accent); } .case-switch, .worker-figure { min-inline-size: 0; margin: 1rem 0; padding: .7rem clamp(.65rem,2vw,1.2rem) 1rem; border: 1px solid var(--line); background: var(--rail); } .case-switch legend, .worker-figure legend { padding: 0 .35rem; color: var(--muted); font-size: .94rem; } .case-radio { position: absolute; width: 1px; height: 1px; clip-path: inset(50%); overflow: hidden; white-space: nowrap; } .case-radio+label { position: relative; display: inline-block; margin: .15rem .3rem .3rem 0; padding: .22rem .62rem; cursor: pointer; border: 1px solid var(--line); color: var(--muted); border-radius: 2px; } .case-radio:checked+label { border-color: var(--accent); background: var(--tint); color: var(--heading); } .case-panel, .worker-panel { display: none; } .case-charts { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 8px; max-width: 44rem; } .case-chart { min-width: 0; } .case-chart b { display: block; font-size: .88rem; color: var(--muted); font-weight: 500; } .case-chart svg { display: block; width: 100%; height: auto; } @media (max-width:540px){ .case-charts {  grid-template-columns: 1fr; }  .case-chart svg {  max-width: 18rem; }  .case-panel>p, .worker-panel p {  overflow-wrap: anywhere; } } #case-0:checked ~ .case-panels .case-0 { display: block; } #case-1:checked ~ .case-panels .case-1 { display: block; } #case-2:checked ~ .case-panels .case-2 { display: block; } #case-3:checked ~ .case-panels .case-3 { display: block; } #island-separate:checked ~ .worker-panels .split-piles, #island-join:checked ~ .worker-panels .joined-piles { display: block; } .worker-panel svg { display: block; width: min(100%,28rem); margin: .7rem auto; font: 16px var(--mono); } .engine-example { margin: 1rem 0; } .engine-example pre { white-space: pre; tab-size: 2; } #engine-physics~pre { max-width: 65rem; } .math-question > :not(summary) { overflow-wrap: anywhere; } .call-tree { max-width: 62rem; margin: 1rem 0; padding: .8rem clamp(.6rem,2vw,1.3rem); border: 1px solid var(--line); background: var(--rail); } .call-tree figcaption { margin: 0 0 .7rem; } .call-tree ul { list-style: none; padding-left: .85rem; margin: .25rem 0; } .call-tree>ul { padding-left: 0; } .call-tree li { position: relative; border-left: 1px solid var(--line); padding-left: .8rem; margin: .3rem 0; line-height: 1.6; overflow-wrap: anywhere; } .call-tree li::before { content: ""; position: absolute; left: 0; top: .8rem; width: .55rem; border-bottom: 1px solid var(--line); } .call-tree span { color: var(--muted); font-size: .9em; } .call-tree code { color: var(--heading); background: transparent; } @media (max-width:540px){ .call-tree ul {  padding-left: .35rem; }  .call-tree li {  padding-left: .45rem; }  .call-tree li::before {  width: .3rem; }  .call-tree span {  display: block; }  article p code, article li code {  overflow-wrap: anywhere; } }</style>         
         <style>[data-hull-demo] .bar button { min-height: 44px; } [data-hull-demo="2d"] canvas { cursor: default; touch-action: pan-y; } [data-hull-count] { font: 13px var(--mono); } [data-hull-demo] .readout { min-height: 64px; }</style>
+        <style>
+            article > h3 { margin: 28px 0 10px; font-size: 20px; }
+            article > h4, article > h5 { color: var(--heading); font-weight: 500; }
+            article > h4 { margin: 22px 0 8px; font-size: 17px; }
+            article > h5 { margin: 16px 0 6px; font-size: 16px; }
+            nav.toc .level-2, .mobile-toc .level-2 { color: var(--heading); font-weight: 600; }
+            nav.toc .level-2:not(:first-child), .mobile-toc .level-2:not(:first-of-type) {
+                margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line);
+            }
+            nav.toc .level-3, .mobile-toc .level-3 { padding-left: 24px; }
+            nav.toc .level-4, nav.toc .level-5 { padding-left: 36px; font-size: 13px; }
+            nav.toc .level-5 { padding-left: 46px; }
+        </style>
     </head>     
     <body> 
         <header class="top">
@@ -15,62 +28,71 @@
         </header>         
         <div class="layout"> 
             <details class="mobile-toc">
-                <summary>本篇目录</summary>                 
-                <a href="#sat">SAT 与分离轴</a>
-                <a href="#gjk">GJK 与最近距离</a>
-                <a href="#epa">EPA 与穿透深度</a> 
-                <a href="#chaos">Chaos 的接触点</a>
-                <a href="#gsk">GSK 与跨帧缓存</a>
-                <a href="#ours">GPU 后端的实验记录</a>
-                <a href="#engine-physics">Havok、Chaos 与 worker</a>
-                <a href="#summary">总结与自测</a> 
+                <summary>本篇目录</summary>
+                <a class="level-2" href="#q">第一部分　凸包碰撞算法的区别</a>
+                <a class="level-3" href="#sat">SAT：分离轴定理</a>
+                <a class="level-3" href="#gjk">GJK：问原点离差集多远</a>
+                <a class="level-3" href="#epa">EPA：相交后求深度</a>
+                <a class="level-3" href="#gsk">GSK：跨帧缓存</a>
+                <a class="level-3" href="#summary">总结与自测</a>
+                <a class="level-3" href="#glossary">术语表 Glossary</a>
+                <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
+                <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
+                <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
             </details>             
-            <nav class="toc" aria-label="目录"> 
-                <a href="#q">要回答的问题</a> 
-                <a href="#sat">SAT：找一条能分开它们的轴</a> 
-                <a href="#sat-demo" class="h3">图 1：拖动看投影</a> 
-                <a href="#sat-why-b" class="h3">图 1b：为什么也要循环 B</a> 
-                <a href="#sat-loop" class="h3">把 SAT 写成循环</a> 
-                <a href="#gjk">GJK：问原点离差集多远</a> 
-                <a href="#origin" class="h3">“原点”到底是什么</a> 
-                <a href="#pairs" class="h3">a 和 b 是哪些点</a> 
-                <a href="#count" class="h3">一共多少对：m × n</a> 
-                <a href="#outline" class="h3">A − B 的轮廓怎么来的</a>
-                <a href="#build-convex-hulls" class="h3">二维和三维怎么套皮筋</a> 
-                <a href="#gjk-demo" class="h3">图 2：一步一步走单纯形</a> 
-                <a href="#epa">EPA：相交后求深度</a> 
-                <a href="#epa-demo" class="h3">图 2d：从三角形到刚好接触</a> 
-                <a href="#epa-bullet" class="h3">拿图里的数读 Bullet</a> 
-                <a href="#epa-chaos" class="h3">对照 Chaos 和 Havok</a> 
-                <a href="#cmp">两者放在一起</a> 
-                <a href="#mink">Minkowski difference 和边界</a> 
-                <a href="#gauss" class="h3">Gauss map 与单位圆</a> 
-                <a href="#chaos">Chaos 遇到全部重叠怎么做</a> 
-                <a href="#chaos-sat" class="h3">SATPenetration 的符号</a> 
-                <a href="#gsk">GSK：给 GJK 加上记忆</a> 
-                <a href="#gsk-demo" class="h3">图 3：逐帧看省了多少</a> 
-                <a href="#ours">我们的 GPU 版怎么组合</a> 
-                <a href="#glossary">术语表 Glossary</a> 
-                <a href="#engine-physics">一帧物理与 CPU worker</a> 
-                <a class="h3" href="#havok-jobs">Havok 调用树与任务队列</a> 
-                <a class="h3" href="#chaos-jobs">Chaos CPU 与岛组</a> 
-                <a class="h3" href="#chaos-gpu">Chaos 的 GPU 路径</a> 
-                <a href="#summary">总结：同一对方块的四种状态</a> 
+            <nav class="toc" aria-label="目录">
+                <a class="level-2" href="#q">第一部分　凸包碰撞算法的区别</a>
+                <a class="level-3" href="#sat">SAT：分离轴定理</a>
+                <a class="level-4" href="#sat-demo">图 1：拖动看投影</a>
+                <a class="level-4" href="#sat-why-b">图 1b：为什么也要循环 B</a>
+                <a class="level-4" href="#sat-loop">把 SAT 写成循环</a>
+                <a class="level-3" href="#gjk">GJK：问原点离差集多远</a>
+                <a class="level-4" href="#origin">“原点”到底是什么</a>
+                <a class="level-4" href="#pairs">a 和 b 是哪些点</a>
+                <a class="level-4" href="#count">一共多少对：m × n</a>
+                <a class="level-4" href="#outline">A − B 的轮廓怎么来的</a>
+                <a class="level-4" href="#build-convex-hulls">二维和三维怎么套皮筋</a>
+                <a class="level-4" href="#gjk-search">怎么快速判断原点在不在A-B里面?</a>
+                <a class="level-4" href="#gjk-demo">图 2：一步一步走单纯形</a>
+                <a class="level-4" href="#cmp">SAT 和 GJK 对照</a>
+                <a class="level-4" href="#mink">Minkowski difference 和边界</a>
+                <a class="level-5" href="#mink-faces">差集边界上的边从哪来</a>
+                <a class="level-5" href="#gauss">Gauss map 与单位圆</a>
+                <a class="level-3" href="#epa">EPA：相交后求深度</a>
+                <a class="level-4" href="#epa-demo">图 2d：从三角形到刚好接触</a>
+                <a class="level-4" href="#epa-relative">为什么图里只推 B？两块都能动呢？</a>
+                <a class="level-4" href="#epa-contact">都是朝右推 B，为什么有时还会转？</a>
+                <a class="level-4" href="#epa-bullet">拿图里的数读 Bullet</a>
+                <a class="level-4" href="#epa-chaos">对照 Chaos 和 Havok</a>
+                <a class="level-3" href="#gsk">GSK：跨帧缓存</a>
+                <a class="level-4" href="#gsk-demo">图 3：逐帧看省了多少</a>
+                <a class="level-3" href="#summary">总结与自测</a>
+                <a class="level-3" href="#glossary">术语表 Glossary</a>
+                <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
+                <a class="level-4" href="#chaos-cc">convex vs convex：GJK → EPA</a>
+                <a class="level-4" href="#chaos-sat">SATPenetration 的符号</a>
+                <a class="level-4" href="#chaos-manifold">选出轴之后：生成 manifold</a>
+                <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
+                <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
+                <a class="level-4" href="#havok-jobs">Havok 调用树与任务队列</a>
+                <a class="level-4" href="#chaos-jobs">Chaos CPU 与岛组</a>
+                <a class="level-4" href="#chaos-gpu">Chaos 的 GPU 路径</a>
             </nav>             
             <main>
                 <article>
                     <h1>Chaos, PhysicX, Havok 区别</h1>
-                    <h1></h1> 
                     <div class="date">DOTAFS &middot; 2026-11-24 &middot; 2026-11-27 更新 &middot; 正文约 40 分钟 &middot; 练习另计</div>                     
                     <p>一直都很好奇为啥chaos, havok, physicX性能会有这么大区别,感觉仔细看了看各个引擎无论是cry，寒霜，ue其实底层算法都是SAT，GJK，GSK这些，但比较牛逼的物理表现: 战地，小机器人，合金装备，都是havok做的，反观physicX或者chaos没见过做得特别好的游戏，这是为啥。甚至都是cpu先走AABB或者各种大加速，然后小加速比如boxboxSAT等，然后精确GJK等，为啥性能和效果会有如此之大的区别呢，认真总结一下解决一下我的困惑。<br></p> 
-                    <h2 id="q">通用两个凸包碰撞的基本算法: SAT, GJK, GSK, EPA</h2> 
+                    <h2 id="q">第一部分　通用凸包碰撞算法：SAT、GJK、GSK、EPA 的区别</h2> 
                     <p>两个凸包，窄相要回答三件事：</p> 
                     <ol> 
                         <li>碰没碰。GJK和GSK &amp;&amp; SAT</li>                         
                         <li>没碰的话，离多远，最近的方向是哪边。这决定要不要提前生成&ldquo;预测接触&rdquo;，也决定下一帧还要不要再算。碰了的，陷进去多深，往哪个方向推开最省。这就是接触法线和深度，求解器拿它去算冲量。EPA&nbsp; &amp;&amp;&nbsp; SAT</li>                         
                     </ol>                     
                     <p></p> 
-                    <h2 id="sat">SAT：分离轴定理</h2> 
+                    <h3 id="sat">SAT：分离轴定理</h3> 
                     <p>在我的理解就是两个polygon如果不相交，他们每个面的normal都看作是一个维度，在两个凸包组成的每一个维度上，把其他的vertex投影到这个维度上，如果两个物体投影的部分有相交，就意味着两个polygon穿插。</p>
                     <p>如下面例子所示，可以拖动B物体来让两个物体相交与否。</p>
                     <p>&nbsp;如果polygon相交: 则我们应该选择相交最少的轴。二维来说A物体区间[0，10], B物体区间[2, 4] 意味着 B物体需要向左移动4才能让两个物体不相交。(先不考虑相互作用力)</p>
@@ -88,7 +110,7 @@
                         </div>                         
                         <figcaption>图 1：画面中的长虚线是当前选中的轴，A 和 B 投影到它上面变成两段色条。轴列表给出全部候选轴：条形往右是重叠量，往左是间隙。点列表里的某一行，就把那条轴画出来。默认画的是&ldquo;结论轴&rdquo;：没碰时是分离轴，碰了是重叠最小的轴。</figcaption>                         
                     </figure>                     
-                    <h3 id="sat-why-b">为什么只循环 A 的边不够</h3> 
+                    <h4 id="sat-why-b">为什么只循环 A 的边不够</h4> 
                     <p>下面是一个具体例子。A 是正方形 (0,0)&ndash;(2,0)&ndash;(2,2)&ndash;(0,2)；B 是三角形 (1.6,3.0)、(3.0,1.6)、(3.5,3.5)，它的斜边正对着 A 的右上角，两者<b>没有碰到</b>，中间有一条斜着的缝。</p> 
                     <p>按&ldquo;for A 的每条边&rdquo;去试，4 条边给出的法线只有 x、y 两个方向，两个方向上投影<b>都重叠</b>（各 0.4）。如果只循环 A，就会误判成&ldquo;碰上了&rdquo;。接着循环 B 的边，到了斜边那条法线 (1,1)/√2，两段投影分开了，间隙约 0.42，这才证明没碰。</p> 
                     <figure id="sat-thumbs"> 
@@ -98,7 +120,7 @@
                         <figcaption>图 1b：每个小格是一条候选轴。先画 A 的 4 条边，再画 B 的 3 条边。小格里加粗的是产生这条轴的那条边，虚线是轴，下面两条色条是 A、B 投影到轴上的区间。红色表示重叠，绿色表示有间隙。只有 B 的斜边那一格是绿的。</figcaption>                         
                     </figure>                     
                     <p>直观上可以这么想：一个物体的面法线，只能看出&ldquo;对方是不是在我这个面的外面&rdquo;。B 是从 A 的<b>角</b>这边靠过来的，缝是斜的，A 的哪个面都对不上这道缝，只有 B 自己那条斜边对得上。所以两边的面都得试一遍：真正的分界线可能贴着 A 的面，也可能贴着 B 的面。</p> 
-                    <h3 id="sat-loop">把 SAT 写成循环</h3> 
+                    <h4 id="sat-loop">把 SAT 写成循环</h4> 
                     <p>两点容易写错：候选轴是边的<b>法线</b>（normal），不是边本身；A 和 B 的边都要循环。&ldquo;至少有一条轴分开&rdquo;只在两者<b>没碰</b>时成立；碰了的话一条都找不到，这正是判断碰撞的依据。</p> 
                     <pre><code>minOverlap = +inf
 for each candidate axis n            // A 每条边的 normal + B 每条边的 normal，取单位向量
@@ -130,7 +152,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <p class="answer"><strong>答案</strong>　四个长度中 2 最小，B 应平移 (2,0)，直到它的左边落到 x=4。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="gjk">GJK：问原点离差集多远</h2> 
+                    <h3 id="gjk">GJK：问原点离差集多远</h3> 
                     <p>GJK 换了个角度看。把 A 的每个点减去 B 的每个点，得到一个新的凸形状，叫闵可夫斯基差 A−B。它有个好性质：</p> 
                     <ul> 
                         <li>A 和 B 相交 &harr; A−B 包含原点。</li>                         
@@ -155,14 +177,14 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <p class="answer"><strong>答案</strong>　沿 (−1,−1) 搜索。原点在三角形 PQR 内部，所以两个凸包相交。</p> 
                         </details>                         
                     </section>                     
-                    <h3 id="origin">&ldquo;原点&rdquo;到底是什么</h3> 
+                    <h4 id="origin">&ldquo;原点&rdquo;到底是什么</h4> 
                     <p>这里的原点<b>不是世界坐标的原点</b>，跟物体摆在哪无关。A − B 不是摆在场景里的形状，而是一张&ldquo;差值&rdquo;的图：A 上任取一点 a，B 上任取一点 b，算出 a − b，这是一个从 b 指向 a 的箭头，把它当成一个点画出来。A 和 B 所有点两两相减，画出来的点合起来就是 A − B。</p> 
                     <p>原点就是 (0, 0)，也就是&ldquo;差为零&rdquo;。a − b = 0 只有一种可能：a 和 b 是<b>同一个位置</b>。所以：</p> 
                     <ul> 
                         <li>A − B 里有原点 &harr; 能找到一个点同时在 A 里又在 B 里 &harr; A 和 B 相交。</li>                         
                         <li>A − B 里没有原点 &harr; 任何一对点都差一点 &harr; 没相交。A − B 离原点最近的那个点，就是&ldquo;差得最少的那一对点&rdquo;的差向量，它的长度就是两个物体的最近距离。</li>                         
                     </ul>                     
-                    <h3 id="pairs">a 和 b 是哪些点？是全部的点</h3> 
+                    <h4 id="pairs">a 和 b 是哪些点？是全部的点</h4> 
                     <p>a 和 b 不是随便挑的某一个点，也不只是顶点。A 里的<b>每一个点</b>（顶点、边上、内部都算）和 B 里的<b>每一个点</b>，两两配对，每一对都算一次 a − b。所有结果放在一起，才是 A − B。</p> 
                     <p>再看<a href="#sat-thumbs">图 1b 的正方形和三角形</a>。正方形的右上角 a = (2, 2)，三角形斜边的中点 b = (2.3, 2.3)。从 b 到 a，向左、向下各走 0.3，所以差集里有一个点 a − b = (−0.3, −0.3)。这对点刚好是两块之间最近的一对，箭头长约 0.42。把三角形向左、向下各移 0.3，斜边中点就碰到方角，差点也正好移到 (0, 0)。</p> 
                     <p>下面换一对互相重叠的多边形。拖动左边的 a、b，右边会画出它们的差。试着把两个点拖进同一个位置，再点&ldquo;随机撒 2000 对&rdquo;看差点还能落在哪里。</p> 
@@ -178,7 +200,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                         </div>                         
                         <figcaption>图 2a：左边拖 a 和 b，右边的点就是 a − b。两边网格刻度一样大：左边从 b 到 a 横走 Δx、竖走 Δy；右边从原点出发走同样的 Δx、Δy，落到的点就是 a − b，箭头长度的数值也一样。淡色虚线把两根箭头的尾和尾、头和头对应起来。把 a、b 拖到同一个位置（只有两块重叠的地方才可能做到），右边的点就正好落在原点上。点&ldquo;随机撒&rdquo;会在 A、B 里各随机取一个点、算一次差，撒很多次之后，右边的点云就把整个 A − B 填满了。</figcaption>                         
                     </figure>                     
-                    <h3 id="count">一共有多少对：m × n</h3> 
+                    <h4 id="count">一共有多少对：m × n</h4> 
                     <p>配对是&ldquo;A 里挑一个 × B 里挑一个&rdquo;，用的是<b>乘法原理</b>：A 有 m 个点、B 有 n 个点，就有 <b>m × n</b> 对，每一对算一次 a − b。</p> 
                     <div class="table-wrap">
                         <table> 
@@ -237,7 +259,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <p class="answer"><strong>答案</strong>　九对顶点落在 7 个不同位置，其中 (−4,1) 被标了三次。</p> 
                         </details>                         
                     </section>                     
-                    <h3 id="outline">右边那圈虚线轮廓是怎么来的</h3> 
+                    <h4 id="outline">右边那圈虚线轮廓是怎么来的</h4> 
                     <p>轮廓只用顶点就能画出来，分三步：</p> 
                     <ol> 
                         <li>
@@ -267,7 +289,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                         <figcaption>图 2b：左边是物体，顶点编了号（A1&ndash;A6、B1&ndash;B4）。&ldquo;下一个顶点对&rdquo;每次取一对顶点，左边画出 b &rarr; a 的箭头，右边落下 a − b 这个点。24 个点都出来后，&ldquo;套橡皮筋&rdquo;把最外面的点连起来，就是图 2a 里的那圈虚线。拖动左边橙色的 B，右边的差点和轮廓会一起更新。用方向键也能移动 B，按 Home 恢复初始位置。鼠标移到右边任意一个点上，可以看它是哪两个顶点相减来的。</figcaption>                         
                     </figure>                     
                     <p>为什么实际计算只用顶点？因为 A − B 是凸的，它的外轮廓只由&ldquo;A 的顶点 − B 的顶点&rdquo;决定，内部的点只是把中间填满。所以 GJK、图 2 里只用顶点相减，就够描出 A − B 的边界了。</p> 
-                    <h3 id="build-convex-hulls">二维和三维怎么套皮筋</h3>
+                    <h4 id="build-convex-hulls">二维和三维怎么套皮筋</h4>
                     <p>二维先按 <code>x</code> 排序，分别扫下沿和上沿。每次看最后三个点。右拐或走直线，就弹掉中间的点，再用剩下的点检查。</p>
                     <figure id="hull-walkthrough-2d" data-hull-demo="2d">
                         <div class="stage">
@@ -312,7 +334,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                         </div>                         
                         <figcaption>图 2c：拖动橙色的 B（和图 1、图 2 共用位置）。相交时，左边标出一个 A、B 共有的点 p，它在右边对应 p − p = 原点，所以原点落在 A − B 里面（变红）。分开时，左边标出两物体最近的一对点 a、b，箭头 b &rarr; a 在右边就是从原点到 A − B 最近点的箭头，长度一样。</figcaption>                         
                     </figure>                     
-                    <h3 id="gjk-search">怎么快速判断原点在不在A-B里面?&nbsp;</h3> 
+                    <h4 id="gjk-search">怎么快速判断原点在不在A-B里面?&nbsp;</h4> 
                     <p>把两边所有顶点两两相减会得到 m × n 个候选点，GJK 只算其中要用的几个。GJK 的办法是只用&ldquo;支撑点&rdquo;：给一个方向 d，A−B 在 d 方向最远的点，就是&ldquo;A 在 d 方向最远的顶点&rdquo;减&ldquo;B −d 方向最远的顶点&rdquo;。每次只要扫一遍两个凸包的顶点。</p> 
                     <p>然后用最多 3 个点组成的&ldquo;单纯形&rdquo;，一步步往原点逼：</p> 
                     <ol> 
@@ -356,198 +378,7 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <p class="answer"><strong>答案</strong>　停止，最近距离为 |v|=√5。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="epa">白三角形圈住原点以后，EPA 怎么算 B 还要挪多远？</h2> 
-                    <p id="epa-goal">P1、P2、P3 连成的白三角形圈住了原点。到这里，GJK 已经知道蓝色 A 和橙色 B 压在一起了。现在固定 A，让 B 保持朝向。<b>朝哪边挪 B，能用最短的距离让两块刚好贴住？</b></p> 
-                    <p>看标着&ldquo;差集&rdquo;的那幅图，手机上是下面那幅。这里的坐标可以直接读成 B 的挪法。比如 a − b = (0.5, 0)，把 B 向右挪半厘米，B 上的 b 就和 A 上的 a 重合。原点 (0, 0) 表示 B 还没挪。只要位移的终点还在灰色区域里面，两块就还有重叠。走到灰边上，两块就刚好接触。我们要找的是<b>从原点到灰边最短的那根箭头</b>。图里提前画出了灰边，方便用眼睛核对。EPA 手里只有那个白三角形。</p> 
-                    <ol id="epa-steps"> 
-                        <li>
-                            <b>先量最近的白边。</b> 在图里的相交例子中，从原点朝左下走 0.52 cm，就碰到白三角形的一条边。看看那条边的外面，还有一片灰色。要是现在就把 B 这么挪，两块还压在一起。
-                        </li>                         
-                        <li>
-                            <b>补上白边漏掉的那一块。</b> 顺着刚才那根垂直白边的箭头朝外看。和找 P1 时一样，从 A 和 B 各挑一个角相减，得到这个方向上最靠外的点 W。这次 W 落在白边外面。擦掉这条白边，把它的两头分别连到 W，白三角形就变成了四边形。画这些线时，实物图里的 B 一直停在原地。
-                        </li>                         
-                        <li>
-                            <b>在新的白轮廓上，重新挑离原点最近的边。</b> 这次最近的可能是另一条边。重复刚才的动作，直到朝外找到的最远点也落在这条边所在的直线上。这时最近的白边已经贴上灰边，从原点垂直到它的箭头，就是 B 该挪的方向和距离。
-                        </li>                         
-                    </ol>                     
-                    <p>这个例子算到第三轮，箭头指向右上方。点&ldquo;把 B 推到刚好接触&rdquo;，B 会向右挪约 0.92 cm、向上挪约 0.14 cm，总共约 0.93 cm。看实物图，两块原来叠在一起的地方刚好松开，边上还碰着。</p> 
-                    <figure id="epa-demo"> 
-                        <div class="stage"> 
-                            <canvas id="cEpa" height="440" aria-label="EPA 的二维演示。实物图画出蓝色 A 和橙色 B。差集图用白线画出已找到的边，用灰色虚线画出完整边界。按下一步查看每次变化和读数。"></canvas>                             
-                            <div class="bar"> 
-                                <button id="ePrev">上一步</button>
-                                <button id="eStep">下一步</button>
-                                <button id="ePush" disabled="">把 B 推到刚好接触</button>                                 
-                            </div>                             
-                            <details class="epa-tools">
-                                <summary>换姿势、回看 GJK 或直接看结果</summary>
-                                <div class="bar"> 
-                                    <button id="eExample">摆成相交的例子</button>
-                                    <button id="eReset">从 P1 开始</button>
-                                    <button id="eRun">直接看结果</button>                                     
-                                    <label>旋转 B 
-                                        <input id="eRot" type="range" min="0" max="360" step="1" value="20" aria-valuetext="20 度">
-                                        <span id="eRotValue" aria-hidden="true">20°</span>
-                                    </label>                                     
-                                </div>
-                            </details>                             
-                            <div class="readout" id="eOut" aria-live="polite"></div>                             
-                            <p id="epaReading"></p> 
-                        </div>                         
-                        <figcaption>图 2d &middot; 白线连着 EPA 已经找到的点，灰虚线是完整的差集轮廓。上面的数值取自相交预设，拖动 B 后，图会按新位置重算。</figcaption>                         
-                    </figure>                                          
-                    <h3 id="epa-relative">为什么图里只推 B？两块都能动呢？</h3> 
-                    <ol> 
-                        <li>
-                            <b>最后那根绿箭头给的是 B 相对 A 的位移。</b> 图里固定了 A，所以整段都由 B 来走。
-                        </li>                         
-                        <li>
-                            <b>两块都能动，也能凑出同一段距离。</b> 假设要把 B 相对 A 向右挪 1 cm。A 向左挪半厘米，B 向右挪半厘米，也能刚好消掉这 1 cm 的重叠。
-                        </li>                         
-                        <li>
-                            <b>质量不同时，轻的那块可以多挪一点。</b> 假设要一次消除这段重叠，不考虑转动，按质量的倒数来分。如果 A 比 B 重三倍，A 向左挪四分之一，B 向右挪四分之三。A 是固定墙时，就全由 B 挪。
-                        </li>                         
-                        <li>
-                            <b>碰撞时的冲量先改速度。</b> 同一个接触点上，A 和 B 受到的冲量一样大、方向相反。质量小的那块，速度改得更多；撞偏了还会转。我们工程的 
-                            <code>SolveOne</code> 给 A 用 +P、给 B 用 −P，
-                            <code>PositionOne</code> 另外处理已经压进去的部分，每步可以只纠正一部分。两个函数都在工程的 
-                            <code>BFVGpuSimStep.usf</code> 里。
-                        </li>                         
-                    </ol>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-relative"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>在平面里，固定 A 时要把 B 沿 n=(3/5,4/5) 推 2.5 cm 才刚好接触。现在 A、B 质量相等，沿法线平分位移。两块各挪多少？</summary>                             
-                            <ol> 
-                                <li>先求完整的相对位移，2.5n=(1.5,2) cm。</li>                                 
-                                <li>B 沿 n 挪一半，A 往相反方向挪一半。验算时用 B 的位移减 A 的位移。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　A 挪 (−0.75,−1) cm，B 挪 (0.75,1) cm。两者的相对位移是 (1.5,2) cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>两块拼图只允许平移。要消除重叠，B 相对 A 需挪 (−1.2,1.6) cm。A 重 3 kg，B 重 1 kg，按质量倒数分摊修正。两块的新位置分别偏移多少？</summary>                             
-                            <ol> 
-                                <li>逆质量比是 (1/3):1，所以 A 分到总量的 1/4，B 分到 3/4。</li>                                 
-                                <li>A 沿给定向量的反方向，B 沿正方向。再验算质心，3ΔA+ΔB=(0,0)。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　ΔA=(0.3,−0.4) cm，ΔB=(−0.9,1.2) cm。相减正好得到所需的相对位移。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="epa-contact">都是朝右推 B，为什么有时还会转？</h3> 
-                    <p>看左图里的真实物体。蓝球 A 碰到橙块 B 的左侧面，白色接触点就是施力的位置。先把摩擦关掉：这个面是竖的，接触力就垂直于它。于是 A 朝右推 B，B 同时朝左推 A。两块都能自由运动，B 起初静止。</p> 
-                    <figure> 
-                        <div class="epa-contact-examples"> 
-                            <div> 
-                                <svg viewBox="0 0 280 110" role="img" aria-label="蓝球碰到橙块左侧的正中。橙色箭头向右，沿箭头延长会经过 B 的质心。"> 
-                                    <rect x="108" y="12" width="114" height="84" rx="2" fill="var(--b)" fill-opacity=".14" stroke="var(--b)" stroke-width="2"></rect>                                     
-                                    <circle cx="92" cy="54" r="16" fill="var(--a)" fill-opacity=".18" stroke="var(--a)" stroke-width="2"></circle>                                     
-                                    <path d="M108 54 h-49 m7 -4 l-7 4 7 4" fill="none" stroke="var(--a)" stroke-width="2.5"></path>                                     
-                                    <path d="M108 54 h49 m-7 -4 l7 4 -7 4" fill="none" stroke="var(--b)" stroke-width="2.5"></path>                                     
-                                    <circle cx="108" cy="54" r="3" fill="var(--heading)"></circle>                                     
-                                    <circle cx="165" cy="54" r="3" fill="var(--heading)"></circle>                                     
-                                    <text x="171" y="59" fill="var(--heading)">质心</text>                                     
-                                    <text x="83" y="86" fill="var(--a)">A</text>
-                                    <text x="203" y="87" fill="var(--b)">B</text>                                     
-                                </svg>                                 
-                                <span>推在正中，B 向右移动。</span> 
-                            </div>                             
-                            <div> 
-                                <svg viewBox="0 0 280 110" role="img" aria-label="蓝球碰到橙块左侧靠上的位置。橙色箭头仍向右，沿箭头延长会从 B 的质心上方经过。"> 
-                                    <rect x="108" y="12" width="114" height="84" rx="2" fill="var(--b)" fill-opacity=".14" stroke="var(--b)" stroke-width="2"></rect>                                     
-                                    <circle cx="92" cy="30" r="16" fill="var(--a)" fill-opacity=".18" stroke="var(--a)" stroke-width="2"></circle>                                     
-                                    <path d="M108 30 h-49 m7 -4 l-7 4 7 4" fill="none" stroke="var(--a)" stroke-width="2.5"></path>                                     
-                                    <path d="M108 30 h49 m-7 -4 l7 4 -7 4" fill="none" stroke="var(--b)" stroke-width="2.5"></path>                                     
-                                    <circle cx="108" cy="30" r="3" fill="var(--heading)"></circle>                                     
-                                    <circle cx="165" cy="54" r="3" fill="var(--heading)"></circle>                                     
-                                    <text x="171" y="59" fill="var(--heading)">质心</text>                                     
-                                    <text x="83" y="62" fill="var(--a)">A</text>
-                                    <text x="203" y="87" fill="var(--b)">B</text>                                     
-                                </svg>                                 
-                                <span>推在靠上的地方，B 向右移动，同时顺时针转。</span> 
-                            </div>                             
-                        </div>                         
-                        <figcaption>白点标出接触点和 B 的质心。两次给 B 同样大的向右冲量，质心的速度变化一样。把箭头沿直线延长，经过质心时，这一下给 B 的转动力矩为零；从质心上方经过时，这一下还会带着 B 顺时针转。</figcaption>                         
-                    </figure>                     
-                    <p>有摩擦时，接触点还可能沿着表面受到摩擦冲量。工程里的 <code>ApplyImpulse</code> 把同一个冲量 <code>P</code> 用了两次：第 776 行用它改线速度，第 777 行用 <code>cross(r, P)</code> 改角速度。<code>r</code> 是从质心指到接触点的箭头。前面 EPA 的绿箭头演示了沿法线平移多少能让两块刚好接触。真正碰撞后转多少，由接触求解器算。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-contact"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>俯视一块静止的方砖，x 向右、y 向上。接触点相对质心的位置是 r=(−0.5,0.25) m，冲量 J=(4,0) N&middot;s。若质量为 2 kg、绕质心的转动惯量为 0.5 kg&middot;m²，速度和角速度各增加多少？</summary>                             
-                            <ol> 
-                                <li>质心速度的变化是 J/m=(2,0) m/s。</li>                                 
-                                <li>平面里的角冲量取 rₓJᵧ−rᵧJₓ，代入得到 0−0.25×4=−1 N&middot;m&middot;s。</li>                                 
-                                <li>角冲量除以转动惯量得到 −1/0.5=−2 rad/s。此处取逆时针为正。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　质心向右加速到 2 m/s，方砖同时以 2 rad/s 顺时针转动。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>一块板的质心在原点，上端 (0,1) m 受向右的冲量 (2,0) N&middot;s，下端 (0,−1) m 同时受向左的冲量 (−2,0) N&middot;s。绕质心的转动惯量为 2 kg&middot;m²。板的质心速度和角速度怎么变？</summary>                             
-                            <ol> 
-                                <li>两股冲量相加为 (0,0)，所以质心速度不变。</li>                                 
-                                <li>上端角冲量为 0×0−1×2=−2，下端为 0×0−(−1)×(−2)=−2，二者都让板顺时针转。</li>                                 
-                                <li>总角冲量 −4 除以转动惯量 2，得到角速度变化 −2 rad/s。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　质心速度变化为零，角速度增加一个顺时针的 2 rad/s。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="epa-bullet">拿刚才的数读 Bullet 源码</h3> 
-                    <p><code>btGjkEpaSolver2::Penetration</code> 里，GJK 返回 <code>Inside</code> 就把它交给 <code>epa.Evaluate</code>。对着二维图读下面三行即可：把当前白边的外法线当作 <code>best-&gt;n</code>，看新支撑点能把这条边再往外撑多少。看循环里这三行就能认出图 2d 的动作。<a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L982-L991">GJK 交给 EPA</a> &middot; <a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L651-L735">找面、取 W、扩展的循环</a></p> 
-                    <pre><code>gjk.getsupport(best-&gt;n, *w);
-const btScalar wdist = btDot(best-&gt;n, w-&gt;w) - best-&gt;d;
-if (wdist &gt; EPA_ACCURACY)</code></pre> 
-                    <p><code>best</code> 是这一轮选中的面，<code>best-&gt;n</code> 是朝外的单位法线。<span id="epaBulletReading"></span>你在调试器里看，EPA 内部把深度放在 <code>m_depth</code>，外层接口把它取负写进 <code>results.distance</code>，负值表示有穿透。<a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L994-L1003">结果写回的位置</a></p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-bullet"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>把 Bullet 的 EPA 推进量公式套到二维图上。最近边的外法线 n=(3/5,4/5)，边距 d=1.9 cm，支撑点 W=(2,1) cm。本题容差取 0.05 cm，这一轮会继续扩展吗？</summary>                             
-                            <ol> 
-                                <li>支撑线到原点的距离是 n&middot;W=(3/5)×2+(4/5)×1=2 cm。</li>                                 
-                                <li>代码中的 wdist 是两条平行线的间距，等于 2−1.9=0.1 cm。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　会继续扩展。此次推进量 0.10 cm 超过题设容差 0.05 cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>二维示例中 n=(−4/5,3/5)，最近边距为 1.68 cm，支撑点为 (−1,1.5) cm。容差取 0.025 cm。按文中 Bullet 的约定，若停在这条边并用其距离报告深度，results.distance 应填多少？</summary>                             
-                            <ol> 
-                                <li>过支撑点的直线离原点 (−4/5)×(−1)+(3/5)×1.5=1.70 cm。</li>                                 
-                                <li>两条线之间还差 0.02 cm，已小于本题的 0.025 cm，因此在这条边停止。</li>                                 
-                                <li>边距 1.68 cm 是这次近似的正深度。接口写回有符号距离时，穿透取负号。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　results.distance = −1.68 cm。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="epa-chaos">本机的 Chaos 和 Havok 怎么对上这张图</h3> 
-                    <p>打开 UE 5.8 的 <code>Chaos/EPA.h</code>，搜 <code>DistanceToSupportPlane</code>（第 538&ndash;555 行）。<code>SupportA(n)</code>、<code>SupportB(−n)</code> 得到左图的两个顶点；<code>W = ASupport - BSupport</code> 得到右图的橙点。接下来 Chaos 记着两个数：</p> 
-                    <ul> 
-                        <li>
-                            <code>LowerBound</code> 取当前最近面的距离。白线在灰圈里面，所以从原点最少得走这么远。
-                        </li>                         
-                        <li>
-                            <code>UpperBound</code> 取到目前为止量过的最小支撑平面距离。整个灰圈都在每条支撑线的内侧，所以往最近的出口走，最多需要这么远。
-                        </li>                         
-                    </ul>                     
-                    <p><span id="epaBoundsReading"></span>Chaos 看上下界差到相对容差以内就停。在三维里，从新点 W 看过去，可能同时看见好几个旧面。第 582 行的 <code>EPAComputeVisibilityBorder</code> 找出这片旧面外围的一圈边，再拿每条边的两个端点和 W 连成新三角面。</p> 
-                    <p>工程用于 CPU 对照的 Havok 2013 也有相应的接口。<code>hkpGsk.h</code> 第 290 行声明了 <code>hkCalculatePenetrationDepth</code>。本工程的链接映射第 1053&ndash;1056 行能查到 <code>builtTetrahedron</code>、<code>tryToExpandPolytope</code> 和 <code>calculatePenetrationDepth</code>。这几个函数的函数体在 <code>hkpInternal</code> 静态库里；上面能逐行对照的是 Bullet 和 Chaos。我们自己的 GPU 凸包后端走到图 2 的&ldquo;相交&rdquo;以后，交给 <code>bfvSat</code> 求深度和方向，见后面的<a href="#ours">&ldquo;我们的 GPU 版怎么组合&rdquo;</a>。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-chaos"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>用二维线段练习 Chaos 的上下界。单位法线 n=(0.6,0.8)，当前最近边满足 n&middot;p=1.06 cm，新的支撑点 W=(0,1.5) cm。前几轮已把上界降到 1.10 cm，这一轮能把真实穿透深度夹在哪个范围？</summary>                             
-                            <ol> 
-                                <li>当前最近边给出下界 1.06 cm。沿 n 的支撑线给出上界候选 n&middot;W=1.20 cm。</li>                                 
-                                <li>前几轮的 1.10 cm 仍是有效上界，保留两个上界中较小的一个。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　深度在 [1.06,1.10] cm 内，区间宽 0.04 cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>把 EPA 的可见边界画在平面上。旧多边形是角点为 (±1,±1) 的正方形，新支撑点 W=(2,3)。从 W 看过去，哪些边要移掉？两条新边各连到哪个旧顶点？</summary>                             
-                            <ol> 
-                                <li>对右边 x=1，W 在直线外侧，因为 2&gt;1。对上边 y=1，同样有 3&gt;1。W 落在左边和下边的内侧。</li>                                 
-                                <li>可见折线从 (1,−1) 经 (1,1) 到 (−1,1)。替换整段时只保留折线两端，中间的 (1,1) 退到新多边形内部。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　移掉右边和上边，新轮廓从 (1,−1) 连到 W，再连到 (−1,1)。</p> 
-                        </details>                         
-                    </section>                     
-                    <h2 id="cmp">两者放在一起</h2> 
+                    <h4 id="cmp">SAT 和 GJK 对照</h4> 
                     <div class="table-wrap">
                         <table> 
                             <tbody>
@@ -609,7 +440,7 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                             <p class="answer"><strong>答案</strong>　投影在 2√2 cm 处相接，真实距离和穿透深度都为 0 cm。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="mink">Minkowski difference 和它的边界</h2> 
+                    <h4 id="mink">Minkowski difference 和它的边界</h4> 
                     <p>A 的每个点减去 B 的每个点，所有结果组成的新形状就是 <b>Minkowski difference</b>，记作 A − B，也叫 <b>CSO</b>（Configuration Space Obstacle）。图 2 右半边那个灰色多边形就是它。因为 A − B = A + (−B)，有的代码（比如 Chaos）把它叫 <b>Minkowski sum</b>，说的是同一个东西。</p> 
                     <ul> 
                         <li>A、B 相交 &harr; A − B 包含原点。</li>                         
@@ -638,7 +469,7 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                             <p class="answer"><strong>答案</strong>　新顶点为 (−3,−2)、(1,−2)、(−3,2)。原点到斜边的距离为 1/√2 cm。</p> 
                         </details>                         
                     </section>                     
-                    <h3 id="mink-faces">差集边界上的边从哪来</h3> 
+                    <h5 id="mink-faces">差集边界上的边从哪来</h5> 
                     <p>沿 (1, 0) 往右看。假设 A 的整条竖边都伸得最右，B 只有一个顶点伸得最左。拿竖边上的每一个点减去这个顶点，差集上就得到一条等长的竖边。反过来，若 A 只有一个最右顶点，B 有一整条最左边，得到的就是 B 那条边翻转后平移的结果。</p> 
                     <p>要是两边都贡献一条平行边，就把它们的切向跨度加起来。例如右边长 2、左边长 3，差集那条竖边便长 5。转动观察方向，只有 A 或 B 的支撑点整段并列时，凸包的边界上才会出现一条边。</p> 
                     <details class="engine-note">
@@ -690,7 +521,7 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                             <p class="answer"><strong>答案</strong>　支撑边连接 (3,1) 和 (−1,4)，投影值为 13/5 m。</p> 
                         </details>                         
                     </section>                     
-                    <h3 id="gauss">Gauss map：转动方向，哪个顶点最远？</h3> 
+                    <h5 id="gauss">Gauss map：转动方向，哪个顶点最远？</h5> 
                     <p>把单位方向画成圆上的一个点，绕原点转一圈。对一个轴对齐的正方形，只要方向朝右上，点积最大的总是右上角。转到正右的一瞬间，右侧整条边的点积都相同。再往右下转，最远点跳到右下角。</p> 
                     <p>这样，每个顶点都在单位圆上占了一段角度，边则对应一个外法线方向。对 A − B，要在 A 上沿 n 找最远点，在 B 上沿 −n 找。两个指定的顶点能否一起成为支撑点，取决于有没有方向同时满足这两条要求。</p> 
                     <details class="engine-note">
@@ -724,160 +555,198 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                             <p class="answer"><strong>答案</strong>　选 b₁。差集的这条支撑边是 A 的右边整体减去 b₁，b₂ 可剔除。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="chaos">Chaos 遇到&ldquo;全都重叠&rdquo;时怎么做</h2> 
-                    <p>读的是 UE 5.8 引擎源码 <code>Chaos/SAT.h</code> 和 <code>CollisionOneShotManifolds.cpp</code>。先说结论：<b>convex vs convex，Chaos 默认不用 SAT</b>，用的是 GJK + EPA；这里核对的另一条 SAT 路径用于 convex vs triangle（地形、三角网格），开关是 <code>p.Chaos.Collision.UseConvexTriangleGJKSAT</code>，默认打开。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>两块凸多边形的差集最近点是 (−0.3,0.4) cm，且原点在差集外。该用距离结果还是进入穿透求解？间隙是多少？</summary>                             
-                            <ol> 
-                                <li>原点在外，说明形状分开。</li>                                 
-                                <li>最近点向量的长度为 √(0.3²+0.4²)=0.5 cm。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　用距离结果，间隙为 0.5 cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>GJK 找到三个差点 (−2,−1)、(2,−1)、(0,2)。原点是否在这个单纯形内部？引擎再求什么量才能把 B 推到刚好接触？</summary>                             
-                            <ol> 
-                                <li>三个点的平均值为 (0,0)，且它们不共线。每个点权重都是 1/3，因此原点严格在内部。</li>                                 
-                                <li>几何距离此时为零。当前单纯形只是差集的一部分，不能把它任意一条边的距离直接作为最终深度。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　还要在完整差集上求最近边界点，读出推出的长度与方向。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="chaos-cc">convex vs convex：GJK &rarr; EPA</h3> 
-                    <p>分开时 GJK 求最近点和距离（带 warm start）。重叠时交给 <b>EPA</b>（Expanding Polytope Algorithm）：从 GJK 包住原点的 simplex 出发，把 A − B 的边界一点点向外&ldquo;吹&rdquo;出来，找到离原点最近的面，它的 normal 就是推出方向，距离就是 depth。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-cc"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>A、B 是边长均为 2 的正方形，边平行于坐标轴。A 的中心为 (0,0)，B 的中心为 (4,3)。画出两块之间的最短线段，算它的长度。这种状态需要进入 EPA 吗？</summary>                             
-                            <ol> 
-                                <li>A 的右上角是 (1,1)，B 的左下角是 (3,2)。A 中任一点到 B 的横向间隔至少为 2，纵向间隔至少为 1，这两个角同时取到最小值。</li>                                 
-                                <li>连接它们的向量是 (2,1)，长度为 √(2²+1²)=√5。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　最近距离是 √5，约 2.24。两块仍分开，GJK 的距离结果已足够。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>A 是菱形 |x|+|y|≤2，B 是同样的菱形，中心在 (2,1)。它们的差集为 |x+2|+|y+1|≤4。原点位于哪里？用 EPA 的几何意义求 B 最短的推出向量。</summary>                             
-                            <ol> 
-                                <li>代入原点得到 3&lt;4，所以原点严格在差集内部。</li>                                 
-                                <li>差集右上边满足 x+y=1，离原点 1/√2。其余三条边所在直线离原点分别是 3/√2、5/√2、7/√2，因此右上边最近。</li>                                 
-                                <li>右上边外法线为 (1,1)/√2，乘以深度 1/√2。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　B 平移 (0.5,0.5) 后刚好接触，最短推出距离为 1/√2。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="chaos-sat">用二维边法线读 SATPenetration 的符号</h3> 
-                    <p>先测 A 的边法线，再测 B 的边法线。给每条轴保留带符号的距离：正数表示有缝，零表示刚贴住，负数表示沿这条轴还要移开一段。若所有值都为负，−0.2 和 −0.8 之间要选 −0.2，因为沿它只需挪 0.2。轴必须都是单位向量，这两个数才能直接比较。</p> 
-                    <details class="engine-note">
-                        <summary>工程对照：原记录里的三轮筛选与轴偏好</summary>                         
-                        <ol> 
-                            <li>
-                                <b>B 的每个面 vs A 的顶点</b>：对 B 的每个面，找 A 里离它最近（最靠里）的顶点，算 signed distance。
-                            </li>                             
-                            <li>
-                                <b>A 的每个面 vs B 的顶点</b>：反过来再做一遍。这就是上面图 1b 那个&ldquo;为什么也要循环 B&rdquo;。
-                            </li>                             
-                            <li>
-                                <b>edge × edge</b>：只试通过 
-                                <code>IsMinkowskiSumFace</code> 的 edge 对。
-                            </li>                             
-                        </ol>                         
-                        <p>任何一轮里只要某条轴的距离大于 <code>CullDistance</code>，就是分开了，直接返回。三轮都没分开时，挑 <b>signed distance 最大</b>的那条：全是负数时，最大就是穿透最浅，等价于&ldquo;重叠最小的轴&rdquo;。挑的时候有两个偏好：</p> 
-                        <ul> 
-                            <li>
-                                <b>PlaneBias</b>：偏好 face，不偏好 edge。edge&ndash;edge 那条要比最好的 face 轴明显更浅才用，因为 face 接触能出多个接触点，edge 只有一个。
-                            </li>                             
-                            <li>
-                                <b>ObjectBias</b>：两边的 face 差不多时固定偏向一边，防止逐帧来回跳（feature flipping），否则接触点会抖。
-                            </li>                             
-                        </ul>                         
-                    </details>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-sat"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>平面里 A 是 [0,3]×[0,2] 的矩形，B 是 [2.25,4.25]×[1.5,3.5] 的矩形。把穿透记成负值，不加特征偏好时，哪条候选轴的有符号距离最大？B 要怎样移动？</summary>                             
-                            <ol> 
-                                <li>两块的边分别平行于 x、y 轴，平面的候选法线只有这两个方向。</li>                                 
-                                <li>向右错开需要 3−2.25=0.75，向上错开需要 2−1.5=0.5。反方向推出所需的位移都更长。</li>                                 
-                                <li>两个有符号距离是 −0.75 与 −0.5，较大的是 −0.5。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　选择 y 轴，B 向上移动 (0,0.5) 后刚好接触。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>A 是 [0,1]×[0,1] 的正方形。B 的三个顶点是 (0.8,1.5)、(1.5,0.8)、(1.5,1.5)。用 B 的斜边法线检查两者，若剔除门槛取 0.2，能否提前退出？</summary>                             
-                            <ol> 
-                                <li>B 的斜边满足 x+y=2.3，取朝右上的单位法线 n=(1,1)/√2。B 在这根轴上的最小投影是 2.3/√2。</li>                                 
-                                <li>A 最靠右上的是 (1,1)，其投影为 2/√2。轴上间隙为 (2.3−2)/√2，约 0.212。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　可以。斜边轴上的间隙超过 0.2，已经找到一条能提前退出的分离轴。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="chaos-manifold">选出轴之后：生成 manifold</h3> 
-                    <p>在二维图里选定一条参考边，再用穿过它两个端点、垂直于参考边的两条直线，裁剪另一块的入射边。把裁完后还在接触容差内的端点留下。方块平放在地面上通常留下左右两个点；方块斜着用一个角碰地时，通常只留下角上那一个点。</p> 
-                    <details class="engine-note">
-                        <summary>工程对照：Chaos 与 GPU 后端的接触生成</summary>                         
-                        <ul> 
-                            <li>沿 contact normal 在两个物体上各找一个最正对它的面（
-                                <code>SelectContactPlane</code>），更正对的那个当 
-                                <b>reference face</b>，另一个是 
-                                <b>incident face</b>。这里也有 0.002 的偏好防抖。
-                            </li>                             
-                            <li>两个面都不正对 normal：是 edge&ndash;edge 接触，只出 1 个点。</li>                             
-                            <li>否则是 vertex&ndash;face 接触：用 reference face 的侧边裁剪 incident face 的多边形，留下穿进去的点，最多 4 个。</li>                             
-                        </ul>                         
-                        <div class="table-wrap">
-                            <table> 
-                                <tbody>
-                                    <tr>
-                                        <th></th>
-                                        <th>Chaos</th>
-                                        <th>我们的 GPU 版</th>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>convex vs convex，穿透时</td>
-                                        <td>GJK &rarr; <b>EPA</b></td>
-                                        <td>GJK &rarr; <b>SAT</b></td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>SAT 怎么挑轴</td>
-                                        <td>最浅的；PlaneBias 偏好 face，ObjectBias 偏好 B 的面</td>
-                                        <td>最浅的；偏好 face（edge 轴要好 5% + 5 mm 才用）</td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>edge × edge 剔除</td>
-                                        <td>只试 Minkowski 面上的 edge 对</td>
-                                        <td>全部 edge 方向两两试（SAT 慢的主要原因）</td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>生成接触点</td>
-                                        <td>reference / incident face 裁剪，≤ 4 点；edge&ndash;edge 1 点</td>
-                                        <td>一样</td>
-                                    </tr>                                     
-                                </tbody>
-                            </table>
+                    <h3 id="epa">白三角形圈住原点以后，EPA 怎么算 B 还要挪多远？</h3> 
+                    <p id="epa-goal">P1、P2、P3 连成的白三角形圈住了原点。到这里，GJK 已经知道蓝色 A 和橙色 B 压在一起了。现在固定 A，让 B 保持朝向。<b>朝哪边挪 B，能用最短的距离让两块刚好贴住？</b></p> 
+                    <p>看标着&ldquo;差集&rdquo;的那幅图，手机上是下面那幅。这里的坐标可以直接读成 B 的挪法。比如 a − b = (0.5, 0)，把 B 向右挪半厘米，B 上的 b 就和 A 上的 a 重合。原点 (0, 0) 表示 B 还没挪。只要位移的终点还在灰色区域里面，两块就还有重叠。走到灰边上，两块就刚好接触。我们要找的是<b>从原点到灰边最短的那根箭头</b>。图里提前画出了灰边，方便用眼睛核对。EPA 手里只有那个白三角形。</p> 
+                    <ol id="epa-steps"> 
+                        <li>
+                            <b>先量最近的白边。</b> 在图里的相交例子中，从原点朝左下走 0.52 cm，就碰到白三角形的一条边。看看那条边的外面，还有一片灰色。要是现在就把 B 这么挪，两块还压在一起。
+                        </li>                         
+                        <li>
+                            <b>补上白边漏掉的那一块。</b> 顺着刚才那根垂直白边的箭头朝外看。和找 P1 时一样，从 A 和 B 各挑一个角相减，得到这个方向上最靠外的点 W。这次 W 落在白边外面。擦掉这条白边，把它的两头分别连到 W，白三角形就变成了四边形。画这些线时，实物图里的 B 一直停在原地。
+                        </li>                         
+                        <li>
+                            <b>在新的白轮廓上，重新挑离原点最近的边。</b> 这次最近的可能是另一条边。重复刚才的动作，直到朝外找到的最远点也落在这条边所在的直线上。这时最近的白边已经贴上灰边，从原点垂直到它的箭头，就是 B 该挪的方向和距离。
+                        </li>                         
+                    </ol>                     
+                    <p>这个例子算到第三轮，箭头指向右上方。点&ldquo;把 B 推到刚好接触&rdquo;，B 会向右挪约 0.92 cm、向上挪约 0.14 cm，总共约 0.93 cm。看实物图，两块原来叠在一起的地方刚好松开，边上还碰着。</p> 
+                    <figure id="epa-demo"> 
+                        <div class="stage"> 
+                            <canvas id="cEpa" height="440" aria-label="EPA 的二维演示。实物图画出蓝色 A 和橙色 B。差集图用白线画出已找到的边，用灰色虚线画出完整边界。按下一步查看每次变化和读数。"></canvas>                             
+                            <div class="bar"> 
+                                <button id="ePrev">上一步</button>
+                                <button id="eStep">下一步</button>
+                                <button id="ePush" disabled="">把 B 推到刚好接触</button>                                 
+                            </div>                             
+                            <details class="epa-tools">
+                                <summary>换姿势、回看 GJK 或直接看结果</summary>
+                                <div class="bar"> 
+                                    <button id="eExample">摆成相交的例子</button>
+                                    <button id="eReset">从 P1 开始</button>
+                                    <button id="eRun">直接看结果</button>                                     
+                                    <label>旋转 B 
+                                        <input id="eRot" type="range" min="0" max="360" step="1" value="20" aria-valuetext="20 度">
+                                        <span id="eRotValue" aria-hidden="true">20°</span>
+                                    </label>                                     
+                                </div>
+                            </details>                             
+                            <div class="readout" id="eOut" aria-live="polite"></div>                             
+                            <p id="epaReading"></p> 
                         </div>                         
-                    </details>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-manifold"> 
+                        <figcaption>图 2d &middot; 白线连着 EPA 已经找到的点，灰虚线是完整的差集轮廓。上面的数值取自相交预设，拖动 B 后，图会按新位置重算。</figcaption>                         
+                    </figure>                                          
+                    <h4 id="epa-relative">为什么图里只推 B？两块都能动呢？</h4> 
+                    <ol> 
+                        <li>
+                            <b>最后那根绿箭头给的是 B 相对 A 的位移。</b> 图里固定了 A，所以整段都由 B 来走。
+                        </li>                         
+                        <li>
+                            <b>两块都能动，也能凑出同一段距离。</b> 假设要把 B 相对 A 向右挪 1 cm。A 向左挪半厘米，B 向右挪半厘米，也能刚好消掉这 1 cm 的重叠。
+                        </li>                         
+                        <li>
+                            <b>质量不同时，轻的那块可以多挪一点。</b> 假设要一次消除这段重叠，不考虑转动，按质量的倒数来分。如果 A 比 B 重三倍，A 向左挪四分之一，B 向右挪四分之三。A 是固定墙时，就全由 B 挪。
+                        </li>                         
+                        <li>
+                            <b>碰撞时的冲量先改速度。</b> 同一个接触点上，A 和 B 受到的冲量一样大、方向相反。质量小的那块，速度改得更多；撞偏了还会转。我们工程的 
+                            <code>SolveOne</code> 给 A 用 +P、给 B 用 −P，
+                            <code>PositionOne</code> 另外处理已经压进去的部分，每步可以只纠正一部分。两个函数都在工程的 
+                            <code>BFVGpuSimStep.usf</code> 里。
+                        </li>                         
+                    </ol>                     
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-relative"> 
                         <p class="problem-label">二维练习</p> 
                         <details class="math-question"> 
-                            <summary>参考边从 (0,0) 连到 (2,0)，实体在 y≤0 一侧。入射边从 (−1,−0.6) 连到 (3,−0.2)。先用参考边两端的侧平面裁剪，留下哪两个端点？各压进参考面多深？</summary>                             
+                            <summary>在平面里，固定 A 时要把 B 沿 n=(3/5,4/5) 推 2.5 cm 才刚好接触。现在 A、B 质量相等，沿法线平分位移。两块各挪多少？</summary>                             
                             <ol> 
-                                <li>入射边的斜率为 0.4/4=0.1，写成 y=0.1x−0.5。</li>                                 
-                                <li>两端侧边界是 x=0 与 x=2。在这两处分别得到 y=−0.5 与 y=−0.3，均在参考面内侧。</li>                                 
+                                <li>先求完整的相对位移，2.5n=(1.5,2) cm。</li>                                 
+                                <li>B 沿 n 挪一半，A 往相反方向挪一半。验算时用 B 的位移减 A 的位移。</li>                                 
                             </ol>                             
-                            <p class="answer"><strong>答案</strong>　保留 (0,−0.5) 与 (2,−0.3)，穿透深度分别是 0.5 与 0.3。</p> 
+                            <p class="answer"><strong>答案</strong>　A 挪 (−0.75,−1) cm，B 挪 (0.75,1) cm。两者的相对位移是 (1.5,2) cm。</p> 
                         </details>                         
                         <details class="math-question"> 
-                            <summary>斜着的参考边从 (0,0) 到 (2,2)，单位外法线为 n=(−1,1)/√2。侧边界裁完后还剩候选点 P=(1,0)、Q=(1,2)。按有符号距离≤0 保留接触，哪个点留下？它在参考边上的垂足在哪？</summary>                             
+                            <summary>两块拼图只允许平移。要消除重叠，B 相对 A 需挪 (−1.2,1.6) cm。A 重 3 kg，B 重 1 kg，按质量倒数分摊修正。两块的新位置分别偏移多少？</summary>                             
                             <ol> 
-                                <li>参考边经过原点，所以有符号距离就是点与 n 的点积。P 的结果为 −1/√2，Q 为 +1/√2。</li>                                 
-                                <li>P 在面内侧。把它向外移到参考边上，垂足为 P−(n&middot;P)n=(1,0)+(−1/2,1/2)。</li>                                 
+                                <li>逆质量比是 (1/3):1，所以 A 分到总量的 1/4，B 分到 3/4。</li>                                 
+                                <li>A 沿给定向量的反方向，B 沿正方向。再验算质心，3ΔA+ΔB=(0,0)。</li>                                 
                             </ol>                             
-                            <p class="answer"><strong>答案</strong>　只保留 P。深度为 1/√2，垂足在 (0.5,0.5)。</p> 
+                            <p class="answer"><strong>答案</strong>　ΔA=(0.3,−0.4) cm，ΔB=(−0.9,1.2) cm。相减正好得到所需的相对位移。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="gsk">GSK：给 GJK 加上记忆</h2> 
+                    <h4 id="epa-contact">都是朝右推 B，为什么有时还会转？</h4> 
+                    <p>看左图里的真实物体。蓝球 A 碰到橙块 B 的左侧面，白色接触点就是施力的位置。先把摩擦关掉：这个面是竖的，接触力就垂直于它。于是 A 朝右推 B，B 同时朝左推 A。两块都能自由运动，B 起初静止。</p> 
+                    <figure> 
+                        <div class="epa-contact-examples"> 
+                            <div> 
+                                <svg viewBox="0 0 280 110" role="img" aria-label="蓝球碰到橙块左侧的正中。橙色箭头向右，沿箭头延长会经过 B 的质心。"> 
+                                    <rect x="108" y="12" width="114" height="84" rx="2" fill="var(--b)" fill-opacity=".14" stroke="var(--b)" stroke-width="2"></rect>                                     
+                                    <circle cx="92" cy="54" r="16" fill="var(--a)" fill-opacity=".18" stroke="var(--a)" stroke-width="2"></circle>                                     
+                                    <path d="M108 54 h-49 m7 -4 l-7 4 7 4" fill="none" stroke="var(--a)" stroke-width="2.5"></path>                                     
+                                    <path d="M108 54 h49 m-7 -4 l7 4 -7 4" fill="none" stroke="var(--b)" stroke-width="2.5"></path>                                     
+                                    <circle cx="108" cy="54" r="3" fill="var(--heading)"></circle>                                     
+                                    <circle cx="165" cy="54" r="3" fill="var(--heading)"></circle>                                     
+                                    <text x="171" y="59" fill="var(--heading)">质心</text>                                     
+                                    <text x="83" y="86" fill="var(--a)">A</text>
+                                    <text x="203" y="87" fill="var(--b)">B</text>                                     
+                                </svg>                                 
+                                <span>推在正中，B 向右移动。</span> 
+                            </div>                             
+                            <div> 
+                                <svg viewBox="0 0 280 110" role="img" aria-label="蓝球碰到橙块左侧靠上的位置。橙色箭头仍向右，沿箭头延长会从 B 的质心上方经过。"> 
+                                    <rect x="108" y="12" width="114" height="84" rx="2" fill="var(--b)" fill-opacity=".14" stroke="var(--b)" stroke-width="2"></rect>                                     
+                                    <circle cx="92" cy="30" r="16" fill="var(--a)" fill-opacity=".18" stroke="var(--a)" stroke-width="2"></circle>                                     
+                                    <path d="M108 30 h-49 m7 -4 l-7 4 7 4" fill="none" stroke="var(--a)" stroke-width="2.5"></path>                                     
+                                    <path d="M108 30 h49 m-7 -4 l7 4 -7 4" fill="none" stroke="var(--b)" stroke-width="2.5"></path>                                     
+                                    <circle cx="108" cy="30" r="3" fill="var(--heading)"></circle>                                     
+                                    <circle cx="165" cy="54" r="3" fill="var(--heading)"></circle>                                     
+                                    <text x="171" y="59" fill="var(--heading)">质心</text>                                     
+                                    <text x="83" y="62" fill="var(--a)">A</text>
+                                    <text x="203" y="87" fill="var(--b)">B</text>                                     
+                                </svg>                                 
+                                <span>推在靠上的地方，B 向右移动，同时顺时针转。</span> 
+                            </div>                             
+                        </div>                         
+                        <figcaption>白点标出接触点和 B 的质心。两次给 B 同样大的向右冲量，质心的速度变化一样。把箭头沿直线延长，经过质心时，这一下给 B 的转动力矩为零；从质心上方经过时，这一下还会带着 B 顺时针转。</figcaption>                         
+                    </figure>                     
+                    <p>有摩擦时，接触点还可能沿着表面受到摩擦冲量。工程里的 <code>ApplyImpulse</code> 把同一个冲量 <code>P</code> 用了两次：第 776 行用它改线速度，第 777 行用 <code>cross(r, P)</code> 改角速度。<code>r</code> 是从质心指到接触点的箭头。前面 EPA 的绿箭头演示了沿法线平移多少能让两块刚好接触。真正碰撞后转多少，由接触求解器算。</p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-contact"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>俯视一块静止的方砖，x 向右、y 向上。接触点相对质心的位置是 r=(−0.5,0.25) m，冲量 J=(4,0) N&middot;s。若质量为 2 kg、绕质心的转动惯量为 0.5 kg&middot;m²，速度和角速度各增加多少？</summary>                             
+                            <ol> 
+                                <li>质心速度的变化是 J/m=(2,0) m/s。</li>                                 
+                                <li>平面里的角冲量取 rₓJᵧ−rᵧJₓ，代入得到 0−0.25×4=−1 N&middot;m&middot;s。</li>                                 
+                                <li>角冲量除以转动惯量得到 −1/0.5=−2 rad/s。此处取逆时针为正。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　质心向右加速到 2 m/s，方砖同时以 2 rad/s 顺时针转动。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>一块板的质心在原点，上端 (0,1) m 受向右的冲量 (2,0) N&middot;s，下端 (0,−1) m 同时受向左的冲量 (−2,0) N&middot;s。绕质心的转动惯量为 2 kg&middot;m²。板的质心速度和角速度怎么变？</summary>                             
+                            <ol> 
+                                <li>两股冲量相加为 (0,0)，所以质心速度不变。</li>                                 
+                                <li>上端角冲量为 0×0−1×2=−2，下端为 0×0−(−1)×(−2)=−2，二者都让板顺时针转。</li>                                 
+                                <li>总角冲量 −4 除以转动惯量 2，得到角速度变化 −2 rad/s。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　质心速度变化为零，角速度增加一个顺时针的 2 rad/s。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="epa-bullet">拿刚才的数读 Bullet 源码</h4> 
+                    <p><code>btGjkEpaSolver2::Penetration</code> 里，GJK 返回 <code>Inside</code> 就把它交给 <code>epa.Evaluate</code>。对着二维图读下面三行即可：把当前白边的外法线当作 <code>best-&gt;n</code>，看新支撑点能把这条边再往外撑多少。看循环里这三行就能认出图 2d 的动作。<a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L982-L991">GJK 交给 EPA</a> &middot; <a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L651-L735">找面、取 W、扩展的循环</a></p> 
+                    <pre><code>gjk.getsupport(best-&gt;n, *w);
+const btScalar wdist = btDot(best-&gt;n, w-&gt;w) - best-&gt;d;
+if (wdist &gt; EPA_ACCURACY)</code></pre> 
+                    <p><code>best</code> 是这一轮选中的面，<code>best-&gt;n</code> 是朝外的单位法线。<span id="epaBulletReading"></span>你在调试器里看，EPA 内部把深度放在 <code>m_depth</code>，外层接口把它取负写进 <code>results.distance</code>，负值表示有穿透。<a href="https://github.com/bulletphysics/bullet3/blob/ad74cfe6c88eba340a33938670b8143e1a87afe7/src/BulletCollision/NarrowPhaseCollision/btGjkEpa2.cpp#L994-L1003">结果写回的位置</a></p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-bullet"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>把 Bullet 的 EPA 推进量公式套到二维图上。最近边的外法线 n=(3/5,4/5)，边距 d=1.9 cm，支撑点 W=(2,1) cm。本题容差取 0.05 cm，这一轮会继续扩展吗？</summary>                             
+                            <ol> 
+                                <li>支撑线到原点的距离是 n&middot;W=(3/5)×2+(4/5)×1=2 cm。</li>                                 
+                                <li>代码中的 wdist 是两条平行线的间距，等于 2−1.9=0.1 cm。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　会继续扩展。此次推进量 0.10 cm 超过题设容差 0.05 cm。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>二维示例中 n=(−4/5,3/5)，最近边距为 1.68 cm，支撑点为 (−1,1.5) cm。容差取 0.025 cm。按文中 Bullet 的约定，若停在这条边并用其距离报告深度，results.distance 应填多少？</summary>                             
+                            <ol> 
+                                <li>过支撑点的直线离原点 (−4/5)×(−1)+(3/5)×1.5=1.70 cm。</li>                                 
+                                <li>两条线之间还差 0.02 cm，已小于本题的 0.025 cm，因此在这条边停止。</li>                                 
+                                <li>边距 1.68 cm 是这次近似的正深度。接口写回有符号距离时，穿透取负号。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　results.distance = −1.68 cm。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="epa-chaos">本机的 Chaos 和 Havok 怎么对上这张图</h4> 
+                    <p>打开 UE 5.8 的 <code>Chaos/EPA.h</code>，搜 <code>DistanceToSupportPlane</code>（第 538&ndash;555 行）。<code>SupportA(n)</code>、<code>SupportB(−n)</code> 得到左图的两个顶点；<code>W = ASupport - BSupport</code> 得到右图的橙点。接下来 Chaos 记着两个数：</p> 
+                    <ul> 
+                        <li>
+                            <code>LowerBound</code> 取当前最近面的距离。白线在灰圈里面，所以从原点最少得走这么远。
+                        </li>                         
+                        <li>
+                            <code>UpperBound</code> 取到目前为止量过的最小支撑平面距离。整个灰圈都在每条支撑线的内侧，所以往最近的出口走，最多需要这么远。
+                        </li>                         
+                    </ul>                     
+                    <p><span id="epaBoundsReading"></span>Chaos 看上下界差到相对容差以内就停。在三维里，从新点 W 看过去，可能同时看见好几个旧面。第 582 行的 <code>EPAComputeVisibilityBorder</code> 找出这片旧面外围的一圈边，再拿每条边的两个端点和 W 连成新三角面。</p> 
+                    <p>工程用于 CPU 对照的 Havok 2013 也有相应的接口。<code>hkpGsk.h</code> 第 290 行声明了 <code>hkCalculatePenetrationDepth</code>。本工程的链接映射第 1053&ndash;1056 行能查到 <code>builtTetrahedron</code>、<code>tryToExpandPolytope</code> 和 <code>calculatePenetrationDepth</code>。这几个函数的函数体在 <code>hkpInternal</code> 静态库里；上面能逐行对照的是 Bullet 和 Chaos。我们自己的 GPU 凸包后端走到图 2 的&ldquo;相交&rdquo;以后，交给 <code>bfvSat</code> 求深度和方向，见后面的<a href="#ours">&ldquo;我们的 GPU 版怎么组合&rdquo;</a>。</p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="epa-chaos"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>用二维线段练习 Chaos 的上下界。单位法线 n=(0.6,0.8)，当前最近边满足 n&middot;p=1.06 cm，新的支撑点 W=(0,1.5) cm。前几轮已把上界降到 1.10 cm，这一轮能把真实穿透深度夹在哪个范围？</summary>                             
+                            <ol> 
+                                <li>当前最近边给出下界 1.06 cm。沿 n 的支撑线给出上界候选 n&middot;W=1.20 cm。</li>                                 
+                                <li>前几轮的 1.10 cm 仍是有效上界，保留两个上界中较小的一个。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　深度在 [1.06,1.10] cm 内，区间宽 0.04 cm。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>把 EPA 的可见边界画在平面上。旧多边形是角点为 (±1,±1) 的正方形，新支撑点 W=(2,3)。从 W 看过去，哪些边要移掉？两条新边各连到哪个旧顶点？</summary>                             
+                            <ol> 
+                                <li>对右边 x=1，W 在直线外侧，因为 2&gt;1。对上边 y=1，同样有 3&gt;1。W 落在左边和下边的内侧。</li>                                 
+                                <li>可见折线从 (1,−1) 经 (1,1) 到 (−1,1)。替换整段时只保留折线两端，中间的 (1,1) 退到新多边形内部。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　移掉右边和上边，新轮廓从 (1,−1) 连到 W，再连到 (−1,1)。</p> 
+                        </details>                         
+                    </section>                     
+                    <h3 id="gsk">GSK：给 GJK 加上记忆</h3> 
                     <p>GSK 是 Havok 对它这套窄相的叫法。核心还是 GJK，不同的是每对物体有一份跨帧的缓存，利用的是&ldquo;物体一帧只动一点点&rdquo;这个事实。缓存里记三样东西，分别带来两种省法：</p> 
                     <ul> 
                         <li>
@@ -928,464 +797,7 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                             <p class="answer"><strong>答案</strong>　暖启动点为 (−4,1) cm。还要继续查询支撑方向或验证单纯形，才能判定是否分离。</p> 
                         </details>                         
                     </section>                     
-                    <h2 id="ours">我们的 GPU 版怎么组合</h2> 
-                    <p>每个凸包对一个 GPU 线程，流程是：</p> 
-                    <ol> 
-                        <li>
-                            <b>TIM</b>：用缓存的分离距离和这一步的最大接近量，判断能不能跳过。
-                        </li>                         
-                        <li>
-                            <b>GJK</b>，带暖启动：分开时得到距离和方向。距离在 3 cm 容差以内，就沿 GJK 的方向做面裁剪，生成最多 4 个预测接触点。
-                        </li>                         
-                        <li>GJK 说相交时，转 
-                            <b>SAT</b> 求深度和法线，再做面裁剪出接触点。SAT 也有缓存：浅接触先试上一步的轴，每 8 步做一次全量。
-                        </li>                         
-                    </ol>                     
-                    <p>实测效果（CPU 镜像，同一套 158 块碎块落地）：</p> 
-                    <ul> 
-                        <li>GJK 暖启动：平均迭代次数从 4.7 降到 1.0。</li>                         
-                        <li>SAT 轴缓存：CPU 镜像测试里，每帧 6.3 ms 降到 2.6 ms，记录的落地结果相同。</li>                         
-                    </ul>                     
-                    <p>相关代码在 <code>Plugins/BFVGpuSim/Shaders/Private/BfvConvexCore.ush</code>：<code>bfvGjk</code>、<code>bfvSat</code>、<code>bfvSatCached</code>，TIM 在 <code>BFVGpuSimStep.usf</code> 的 <code>NarrowCS</code> 开头。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="ours"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>项目用 3 cm 的预测接触容差。取 A=[0,4]×[0,3]、B=[6,8]×[1,4]，单位为 cm。本帧 TIM 未早出。距离版 GJK 将给出多大间距和什么方向（从 A 到 B）？按 A 的右边裁剪，预测接触覆盖哪段 y？</summary>                             
-                            <ol> 
-                                <li>两矩形在 y 上重叠，而 x 上相隔 6−4=2 cm。最近点可取 (4,2) 与 (6,2)，方向为 (1,0)。</li>                                 
-                                <li>2 cm 小于容差，可进入预测接触。沿 y 裁剪得到 [0,3] 与 [1,4] 的交集 [1,3]。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　间距 2 cm，法线 (1,0)，裁剪后 y 从 1 到 3 cm。此刻仍有间隙，走预测接触分支。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>一次完整 SAT 复查中，A=[0,5]×[0,3]、B=[4,6]×[2.75,4]，单位为 cm，GJK 已确认相交。上次缓存轴为 +x。沿缓存轴把 B 推出要多远？再检查 y 轴，最短推出向量是多少？</summary>                             
-                            <ol> 
-                                <li>向 +x 把 B 的左边推到 A 的右边，需 5−4=1 cm。反向要推 6 cm。</li>                                 
-                                <li>向 +y 把 B 的下边推到 A 的上边，需 3−2.75=0.25 cm，反向需 4 cm。矩形的独立候选轴只有 x、y。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　缓存轴给出 1 cm；完整复查选中 +y，最短推出向量为 (0,0.25) cm。</p> 
-                        </details>                         
-                    </section>                     
-                    <h2 id="glossary">术语表 Glossary</h2> 
-                    <div class="table-wrap">
-                        <table> 
-                            <tbody>
-                                <tr>
-                                    <th>English</th>
-                                    <th>意思</th>
-                                </tr>                                 
-                                <tr>
-                                    <td>Minkowski difference / sum</td>
-                                    <td>A − B，等价于 A + (−B)</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>CSO（Configuration Space Obstacle）</td>
-                                    <td>A − B 的另一个名字</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>support mapping / support point</td>
-                                    <td>给一个方向，返回形状上那个方向最远的点</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>simplex</td>
-                                    <td>二维 GJK 本轮保留的点、线段或三角形，最多 3 个顶点</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>separating axis</td>
-                                    <td>能把两个形状投影分开的轴</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>early out</td>
-                                    <td>找到一条 separating axis 就提前结束</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>penetration depth</td>
-                                    <td>两块重叠时，原点到 A − B 边界的最短距离</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>contact normal</td>
-                                    <td>推出方向</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>EPA（Expanding Polytope Algorithm）</td>
-                                    <td>从 GJK 的 simplex 出发，向外扩展 A − B 的边界，求 penetration depth</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>Gauss map</td>
-                                    <td>在单位圆上按方向记录支撑特征。多边形的边对应外法线方向，顶点对应一段方向角</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>reference face / incident face</td>
-                                    <td>这里是用来裁剪的参考边 / 被裁剪的入射边</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>manifold</td>
-                                    <td>一组接触点；本文二维直边裁剪最多留下两个端点</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>feature flipping</td>
-                                    <td>同一对物体逐帧在不同的 face 之间来回切换，接触点会抖</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>warm start</td>
-                                    <td>用上一帧的结果作为这一帧的起点</td>
-                                </tr>                                 
-                                <tr>
-                                    <td>TIM（运动界限检查）</td>
-                                    <td>上一帧距离减去这一帧最大接近量，仍大于容差就跳过 GJK</td>
-                                </tr>                                 
-                            </tbody>
-                        </table>
-                    </div>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="glossary"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>平面凸多边形顶点依次为 (0,0)、(3,0)、(2,2)、(0,1)，单位为 cm。沿 d=(1,2) 求 support point。再把方向改成单位向量 d/√5，支撑点和标量投影各有什么变化？</summary>                             
-                            <ol> 
-                                <li>各顶点与 d 的点积依次为 0、3、6、2，最大值 6 在 (2,2) 取得。</li>                                 
-                                <li>除以 √5 把每个点积乘上同一个正数 1/√5，最大值仍由同一顶点取得。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　支撑点始终是 (2,2)。点积从 6 变成 6/√5，沿单位方向的投影长度为 6/√5 cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>GJK 在差集里暂时保留两点 P=(−2,1)、Q=(2,1)，单位为 m。这个 simplex 是什么形状？求单纯形上离原点最近的点 v，写出下一次支撑查询的方向。</summary>                             
-                            <ol> 
-                                <li>两个不同点张成线段。PQ 平行于 x 轴，原点到所在直线 y=1 的垂足是 (0,1)，在 P、Q 之间。</li>                                 
-                                <li>从 v 看向原点的向量为 (0,0)−(0,1)=(0,−1)。1 m 是原点到当前线段的距离，整个差集还可能有更近的点。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　单纯形为线段 PQ，最近点 v=(0,1) m，下一次沿 (0,−1) 查询。</p> 
-                        </details>                         
-                    </section>                     
-                    <h2 id="engine-physics">从一对凸包到一帧物理：Havok 和 Chaos 在哪一层分工？</h2> 
-                    <p>刚才的二维图停在&ldquo;找到接触点&rdquo;。引擎还得把这个接触变成一条约束，改写两块的运动，再把结果交回游戏。一个 <em>job</em> 是可以入队的工作，<em>worker</em> 是从队列取工作的 CPU 线程。读源码时，先分清眼下看到的是一个数学函数、一个求解阶段，还是一次真的任务派发。</p> 
-                    <div class="engine-example">
-                        <p><b>顺着一个接触点算到新速度。</b> 两个方块沿斜法线 n=(0.6,0.8) 正碰，法线从 A 指向 B。A 重 2 kg，以 (1.8,2.4) m/s 运动。B 重 1 kg，起初静止。接触线穿过两块的质心，令摩擦和恢复系数都为零。下面是一次孤立接触的手算，便于认出引擎里&ldquo;求解&rdquo;这步在改什么。</p> 
-                        <pre><code>vn = dot(vB − vA, n)              = −3 m/s
-j  = −vn / (1/mA + 1/mB)          = 2 N&middot;s
-P  = j n                          = (1.2, 1.6) N&middot;s
-vA_new = vA − P/mA                = (1.2, 1.6) m/s
-vB_new = vB + P/mB                = (1.2, 1.6) m/s</code></pre> 
-                        <p>现在法向相对速度是零。若让 B 同时压在 C 身上，下一条 B&ndash;C 约束读到的 B 速度已被这一步改过。这就是一堆接触不能随意摊给几个线程、同时写回的原因。下面的图可以切换连接关系。</p>
-                    </div>                     
-                    <fieldset class="worker-figure">
-                        <legend>同一块地面上的两个方块堆</legend>                         
-                        <input class="case-radio" id="island-separate" type="radio" name="joint" checked="">
-                        <label for="island-separate">两堆分开</label>                         
-                        <input class="case-radio" id="island-join" type="radio" name="joint">
-                        <label for="island-join">给 B、D 加关节</label>                         
-                        <div class="worker-panels"> 
-                            <div class="worker-panel split-piles">
-                                <svg role="img" aria-label="两堆各自接触同一个固定地面" viewBox="0 32 280 112">
-                                    <title>两堆各自接触同一个固定地面</title>
-                                    <rect x="50" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="67.5" y="109" text-anchor="middle" fill="var(--heading)">A</text>
-                                    <rect x="50" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="67.5" y="74" text-anchor="middle" fill="var(--heading)">B</text>
-                                    <rect x="195" y="85" width="35" height="35" rx="2" fill="var(--b)" fill-opacity=".23" stroke="var(--b)" stroke-width="2"></rect>
-                                    <text x="212.5" y="109" text-anchor="middle" fill="var(--heading)">C</text>
-                                    <rect x="195" y="50" width="35" height="35" rx="2" fill="var(--b)" fill-opacity=".23" stroke="var(--b)" stroke-width="2"></rect>
-                                    <text x="212.5" y="74" text-anchor="middle" fill="var(--heading)">D</text>
-                                    <path d="M20 121H260" stroke="var(--muted)" stroke-width="3"></path>
-                                    <text x="140" y="139" fill="var(--muted)" text-anchor="middle" font-size="12">静态地面</text>
-                                </svg>
-                                <p><b>两个活动岛。</b> 左堆的约束会写 A、B，右堆会写 C、D。它们都能读固定地面的形状。若拆到不同任务，两名空闲 worker 可以同时开始；任务粒度也允许它们被装进同一组。</p>
-                            </div>                             
-                            <div class="worker-panel joined-piles">
-                                <svg role="img" aria-label="上方两块用关节连起来" viewBox="0 32 280 112">
-                                    <title>上方两块用关节连起来</title>
-                                    <rect x="50" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="67.5" y="109" text-anchor="middle" fill="var(--heading)">A</text>
-                                    <rect x="50" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="67.5" y="74" text-anchor="middle" fill="var(--heading)">B</text>
-                                    <rect x="195" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="212.5" y="109" text-anchor="middle" fill="var(--heading)">C</text>
-                                    <rect x="195" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
-                                    <text x="212.5" y="74" text-anchor="middle" fill="var(--heading)">D</text>
-                                    <path d="M85 68H195" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 4"></path>
-                                    <text x="140" y="59" text-anchor="middle" fill="var(--ok)">关节</text>
-                                    <path d="M20 121H260" stroke="var(--muted)" stroke-width="3"></path>
-                                    <text x="140" y="139" fill="var(--muted)" text-anchor="middle" font-size="12">静态地面</text>
-                                </svg>
-                                <p><b>一个活动岛。</b> 新关节同时约束 B 和 D，左右两堆之间可以传力。刚才按两个独立岛分工的办法失效了。求解器仍可按依赖拆分一部分内部工作，能否并行取决于接触关系、配置和任务大小。</p>
-                            </div>                             
-                        </div>
-                    </fieldset>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="engine-physics"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>令 A、B 各重 1 kg，法线 n=(0.6,0.8)。A 以 (3,4) m/s 撞向静止的 B，接触线穿过质心，摩擦和恢复系数为零。B 的新速度是多少？</summary>                             
-                            <ol> 
-                                <li>vn=(vB−vA)&middot;n=−5 m/s，总逆质量为 2 kg⁻¹。</li>                                 
-                                <li>冲量大小 j=5/2 N&middot;s，乘 n 后得到 P=(1.5,2) N&middot;s。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　B 的新速度是 (1.5,2) m/s。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>平面上的四个活动块形成接触 A&ndash;B、B&ndash;C、C&ndash;D。假设一项工作只更新自己那对方块的速度，哪两项可以在同一批并行，哪项要等？</summary>                             
-                            <ol> 
-                                <li>A&ndash;B 写 A、B，C&ndash;D 写 C、D，二者没有共同刚体。</li>                                 
-                                <li>B&ndash;C 同时需要 B 和 C 的速度，与另外两项都有写冲突。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　可先并行 A&ndash;B 和 C&ndash;D，再执行 B&ndash;C。这是无写冲突的一种分批方式。</p> 
-                        </details>                         
-                    </section>                     
-                    <h3 id="havok-jobs">Havok 2013.2：一个世界里的两堆碎块，谁来算？</h3> 
-                    <p>取一个 1/60 秒的教学步长。地板左边的 A、B 正在碰撞，右边的 C、D 也在碰撞。假设这一步开始时它们恰好组成两个活跃的 <em>simulation island</em>（模拟岛），两个岛之间没有接触或其他约束。左边求冲量要同时读写 A、B 的速度；右边求冲量只涉及 C、D。两块工作能否同时进行，取决于这个世界走哪一个步进入口。</p> 
-                    <figure class="call-tree">
-                        <figcaption>沿农舍默认路径读源码，缩进一层表示进入下一层调用。求解器的三个子节点发生在有约束的岛上。</figcaption>                         
-                        <ul>
-                            <li>
-                                <code>ABFVFarmActor::HavokTick</code> 
-                                <span>农舍 Actor 收到本次步长</span> 
-                                <ul>
-                                    <li>
-                                        <code>bfvStep &rarr; hkpWorld::stepDeltaTime</code> 
-                                        <span>从工程包装层进入刚体世界</span> 
-                                        <ul>
-                                            <li>
-                                                <code>hkpSimulation::stepDeltaTime</code> 
-                                                <span>组织这一帧的三个阶段</span> 
-                                                <ul>
-                                                    <li>
-                                                        <code>integrate &rarr; integrateIsland</code> 
-                                                        <span>逐个处理活动岛</span> 
-                                                        <ul>
-                                                            <li>
-                                                                <code>hkpConstraintSolverSetup::solve</code> 
-                                                                <ul>
-                                                                    <li>
-                                                                        <code>_buildAccumulators</code> 
-                                                                        <span>收集刚体速度</span>
-                                                                    </li>                                                                     
-                                                                    <li>
-                                                                        <code>_buildJacobianElements</code> 
-                                                                        <span>把接触和关节写成约束</span>
-                                                                    </li>                                                                     
-                                                                    <li>
-                                                                        <code>hkSolveConstraints</code> 
-                                                                        <span>迭代求解，再写回运动结果</span>
-                                                                    </li>
-                                                                </ul>
-                                                            </li>
-                                                        </ul>
-                                                    </li>                                                     
-                                                    <li>
-                                                        <code>collide</code> 
-                                                        <span>宽相找候选，窄相更新接触</span>
-                                                    </li>                                                     
-                                                    <li>
-                                                        <code>advanceTime</code> 
-                                                        <span>推进模拟时间</span>
-                                                    </li>                                                     
-                                                </ul>
-                                            </li>
-                                        </ul>
-                                    </li>
-                                </ul>
-                            </li>
-                        </ul>
-                    </figure>                     
-                    <p>例如 A、B 已经贴住，上一步留下的接触会进入这一步的约束求解。一条法向约束会读取两块沿接触法线的相对速度，按逆质量和接触力臂求修正，再改写速度。若岛里没有待求的约束，<code>integrateIsland</code> 可以直接施力、积分和更新包围盒。上图中的函数名和调用顺序可在 <code>hkpSimulation.cpp</code> 与 <code>hkpConstraintSolverSetup.cpp</code> 核对。</p> 
-                    <p><b>先跟项目实际调用的那条线。</b> 农舍的 <code>ABFVFarmActor::HavokTick</code> 在游戏线程上依次做步前同步、调用 <code>bfvStep</code>、做步后处理。创建世界时 <code>bfvCreateWorld</code> 选的是离散模拟 <code>SIMULATION_TYPE_DISCRETE</code>。进入 <code>hkpSimulation</code> 后，正常的一步是先积分，再碰撞，再推进模拟时间。积分阶段的循环取出一个活跃岛，调用 <code>integrateIsland</code>，返回后才取下一个岛。在这条路径中，两个岛都是当前调用线程算的。农舍把 Tick 收到的 <code>DeltaSeconds</code> 向下传递。</p> 
-                    <p><b>SDK 还提供世界内部的任务队列。</b> 在支持该模式的 CPU 构建中，世界选用 <code>SIMULATION_TYPE_MULTITHREADED</code>，并用 <code>registerWithJobQueue</code> 登记动力学和碰撞的任务处理函数。下面沿 <code>hkpWorld::stepMultithreaded</code> 的调用顺序，看同样两个活跃岛怎么走：</p> 
-                    <ol> 
-                        <li>
-                            <b>准备任务。</b> 调用线程从 
-                            <code>initMtStep</code> 进入 
-                            <code>stepBeginSt</code>。这里取得活跃岛数，向 
-                            <code>hkJobQueue</code> 放进一个覆盖这批岛的 
-                            <code>hkpIntegrateJob</code>。有两个岛时，队列起初也只需一条记录。
-                        </li>                         
-                        <li>
-                            <b>让线程来取。</b> 
-                            <code>hkCpuJobThreadPool::processAllJobs</code> 把这条队列交给线程池。worker 的入口 
-                            <code>workerFunction</code> 调用队列的 
-                            <code>processAllJobs</code>。发起步进的线程也会调用同一个队列的 
-                            <code>processAllJobs</code>，可以亲自做一部分工作。
-                        </li>                         
-                        <li>
-                            <b>一次领出一个岛。</b> 出队时 
-                            <code>hkpIntegrateJob::popJobTask</code> 先交出一个岛，把剩余岛的索引留在队列里。某个线程可以领到 A、B，另一个线程可以领到 C、D。
-                            <code>hkJobQueue</code> 按任务类型与子类型派发；动力学处理函数把积分任务交给 
-                            <code>integrateJob</code>。其中有针对小岛的直接求解分支，也有继续派发准备速度数据、构建约束等子任务的分支。一座岛可以衍生多个任务，线程和岛没有固定对应关系。
-                        </li>                         
-                        <li>
-                            <b>收尾。</b> 调用线程处理完自己能取的工作，再调用线程池的 
-                            <code>waitForCompletion</code>，随后进入 
-                            <code>finishMtStep</code> 做本步的收尾。这样，调用者在整个步进返回后才能使用步后的世界状态。
-                        </li>                         
-                    </ol>                     
-                    <pre aria-label="同一世界的离散与多线程步进"><code>教学伪码 &middot; 按源码调用顺序简化
-农舍默认步进（游戏线程）
-  对每个活跃岛：在当前线程完成该岛的积分
-  处理碰撞，推进世界时间 
-SDK 世界内多线程步进
-  调用线程：初始化本步，把活跃岛范围入队
-  CPU 线程池：worker 从队列领取可运行的工作
-  调用线程：也从队列取工作 &rarr; 等待 worker &rarr; 完成本步</code></pre> 
-                    <p>工程里还有一个容易混淆的开关 <code>-bfvparallelstep</code>。开启后，<code>ABFVStepCoordinator</code> 收集每栋农舍自己的 world，调用 <code>bfvStepMany</code>。自建 <code>StepPool</code> 的 worker 按索引领取一整个 world，再对它调用同一个离散 <code>bfvStep</code>。两栋农舍可以同时步进；如果上述两堆碎块都在同一栋农舍里，它们仍落在同一次 world 调用里。只有一个 world 或只用一个线程时，包装层直接循环。这里追到的是项目 CPU 对照与随包 Physics2012 源码，零售游戏运行时的线程分配没有包含在这些记录里。</p> 
-                    <p><small>代码定位：工程 <code>BFVFarmActor.cpp</code>、<code>BFVStepCoordinator.cpp</code>、<code>BFVHavok.cpp</code>；SDK 的 <code>hkpWorld.cpp</code>、<code>hkpSimulation.cpp</code>、<code>hkpMultithreadedSimulation.cpp</code>、<code>hkpDynamicsJobs.inl</code>、<code>hkJobQueue.cpp</code> 与 <code>hkCpuJobThreadPool.cpp</code>。</small></p> 
-                    <section class="problems" aria-label="Havok 的二维练习" data-topic="havok-jobs">
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question">
-                            <summary>平面上有四个半径均为 0.5 m 的动态圆片，圆心依次为 A(0,0)、B(0.8,0.6)、C(4,3)、D(4.8,3.6)。圆片恰好接触就连一条边，除此之外没有约束。按接触连通性分组，哪些刚体必须在同一组求解？</summary>
-                            <p>A 到 B 的距离为 √(0.8²+0.6²)=1 m，C 到 D 也是 1 m，都等于两半径之和。两组间最近的是 B、C，距离 √(3.2²+2.4²)=4 m。接触图有 {A,B}、{C,D} 两个连通组，可以分别处理。组数本身不能推出实际用了几个 worker；引擎也可能把小组并到同一个调度单元。</p>
-                        </details>                         
-                        <details class="math-question">
-                            <summary>沿用两个独立岛。把速度看成本步接触求解后的给定值，各岛内两片的速度分别相同。A、B 为 (3,−6) m/s，C、D 为 (−1.5,3) m/s，接下来 1/60 s 忽略加速度。即使 C、D 先完成积分，A 和 C 的步后圆心应各在哪？</summary>
-                            <p>A 的位移是 (3,−6)/60=(0.05,−0.10) m，圆心到 (0.05,−0.10) m。C 的位移是 (−1.5,3)/60=(−0.025,0.05) m，圆心到 (3.975,3.05) m。每组只写自己的刚体，交换积分次序不影响这两个答案。读取整个 world 的步后结果时要等本次步进完成。</p>
-                        </details>                         
-                    </section>                     
-                    <h3 id="chaos-jobs">Chaos 的 CPU 把哪一段分给别的核？</h3> 
-                    <p>把两摞方块摆在同一块固定地面上。左边的 A 托着 B，B 托着 C。算 A&ndash;B 的接触时，求解器会改 B 的状态，随后算 B&ndash;C 就要读这个状态。右边 D、E、F 的位置和速度都用不着左边的结果。下面沿 UE 5.8 的刚体路径，看它在哪一步认出这两份独立的工作。</p> 
-                    <figure> 
-                        <svg viewBox="0 0 552 181" role="img" aria-label="左摞从下至上是 A、B、C，右摞是 D、E、F，各自压在同一固定地面。每摞的相邻方块接触，两摞之间没有活动刚体相连。" style="display:block;width:100%;max-width:38rem;height:auto;margin-inline:auto"> 
-                            <g fill="none" stroke-width="2"> 
-                                <path d="M22 150H530" stroke="var(--muted)"></path>                                 
-                                <g fill="var(--tint)" stroke="var(--a)">
-                                    <rect x="121" y="114" width="36" height="36"></rect>
-                                    <rect x="121" y="78" width="36" height="36"></rect>
-                                    <rect x="121" y="42" width="36" height="36"></rect>
-                                </g>                                 
-                                <g fill="var(--tint)" stroke="var(--b)">
-                                    <rect x="395" y="114" width="36" height="36"></rect>
-                                    <rect x="395" y="78" width="36" height="36"></rect>
-                                    <rect x="395" y="42" width="36" height="36"></rect>
-                                </g>                                 
-                            </g>                             
-                            <g fill="var(--heading)" text-anchor="middle" font-size="18"> 
-                                <text x="139" y="138">A</text>
-                                <text x="139" y="102">B</text>
-                                <text x="139" y="66">C</text>                                 
-                                <text x="413" y="138">D</text>
-                                <text x="413" y="102">E</text>
-                                <text x="413" y="66">F</text>                                 
-                            </g>                             
-                            <g fill="var(--muted)" text-anchor="middle" font-size="16">
-                                <text x="139" y="26">左堆</text>
-                                <text x="413" y="26">右堆</text>
-                                <text x="276" y="173">固定地面</text>
-                            </g>                             
-                        </svg>                         
-                        <figcaption>把每一摞的三块都设为清醒的动态刚体。接触力会改变方块，固定地面的位姿由场景给定。左右两摞因此可以各自构成一个约束岛。</figcaption>                         
-                    </figure>                     
-                    <ol> 
-                        <li>
-                            <b>游戏线程交出时间和输入。</b> 从 
-                            <code>FPhysicsSolverBase::AdvanceAndDispatch_External</code> 进。单线程调度分支当场推进；任务分支用 
-                            <code>TGraphTask</code> 串起输入处理和 
-                            <code>FPhysicsSolverAdvanceTask</code> 等任务。上一次推进若仍在执行，下一次挂上它的完成事件。后者进 
-                            <code>FPBDRigidsSolver::AdvanceSolverBy</code>，再由 
-                            <code>AdvanceOneTimeStepTask::DoWork</code> 推进每个实际物理子步。这里 
-                            <code>DoWork</code> 是直接调用，名字带 Task 并不额外创建一条线程。
-                        </li>                         
-                        <li>
-                            <b>先找碰撞，再建图。</b> 
-                            <code>FPBDRigidsEvolutionGBF::AdvanceOneTimeStepImpl</code> 积分预测位姿，更新空间加速结构。宽相先筛出可能相撞的刚体对。任务路径把候选分到若干工作批次，每个批次里的 
-                            <code>ProcessMidPhases</code> 逐对生成碰撞约束；不同批次可以同时做窄相。一个多边形对的 GJK 每一轮要接着上一轮的单纯形往下算。接触出来以后，
-                            <code>CreateConstraintGraph</code> 让接触、关节等容器更新图上的边，
-                            <code>CreateIslands</code> 更新岛。
-                        </li>                         
-                        <li>
-                            <b>把岛装进求解组。</b> 
-                            <code>FPBDIslandGroupManager::BuildGroups</code> 挑出清醒且有约束的岛，按约束数从多到少装组，同时考虑可用 worker 和每批目标工作量。一组能装下多个小岛。图里这两个岛可以独立求解，实际完全可能装进同一组，省去派发小任务的开销。
-                        </li>                         
-                        <li>
-                            <b>组里先准备数据，再迭代，最后写回。</b> 岛组调度 
-                            <code>ParallelMode</code> 的源码初值为 2，走 
-                            <code>UE::Tasks::Launch</code>；模式 1 走 
-                            <code>PhysicsParallelFor</code>，模式 0 顺序处理各组。任务模式给每组建立下面这条依赖链。数据量允许时，读入和写回都能分段；位置、速度、投影阶段各按配置次数执行，后一轮读取前一轮的结果。
-                        </li>                         
-                    </ol>                     
-                    <pre aria-label="Chaos 调用层级示意"><code>AdvanceAndDispatch_External           游戏线程交出输入和步长
-  └─ AdvanceSolverBy                  进入这次推进
-      └─ AdvanceOneTimeStepImpl       每个实际子步
-          ├─ RunBroadPhase / RunNarrowPhase
-          ├─ CreateConstraintGraph / CreateIslands
-          └─ IslandGroupManager       把清醒岛装组，派发可运行的任务</code></pre> 
-                    <p>位置迭代里也能手算一个简化接触。取同样的 A（2 kg）和 B（1 kg），法线为 (0.6,0.8)。假设两块的预测位置沿这根法线压入了 3 cm，只考虑平移，做一次完整的位置修正。按逆质量 1:2 分摊，A 沿反向挪 1 cm，即 (−0.6,−0.8) cm；B 沿正向挪 2 cm，即 (1.2,1.6) cm。两者相对分开了 3 cm。真实求解还会处理角运动、摩擦和迭代设置。</p> 
-                    <pre><code>对每个活动组，可并行开始
-  读入刚体 &rarr; 读入接触与关节
-  &rarr; 位置迭代 &rarr; 速度迭代 &rarr; 投影迭代
-  &rarr; 写回约束 &rarr; 写回刚体
-等待所有组完成，再使用本步的结果</code></pre> 
-                    <p><b>颜色是组内另一层选择。</b> 允许分区的求解器可以把不共用可写动态刚体的约束涂成同一色。同色任务能并行，不同色依次执行。比如左摞的&ldquo;地面&ndash;A&rdquo;和&ldquo;B&ndash;C&rdquo;能用同一色，&ldquo;A&ndash;B&rdquo;必须另排一色。在这份源码中，<code>PartitionManager.Partitioning</code> 初值是 0，组内贪心着色默认关闭。开启后还会检查求解器是否支持，以及这一组该类约束的数量是否达到门槛（初值 1,000）。标量碰撞容器支持这条分区路径，SIMD 碰撞容器在这处返回不支持。不要从三块方块的配色推算引擎为它派了几个任务。</p> 
-                    <p><b>异步物理和步内并行可以分别观察。</b> 前者关系到游戏线程何时等待或消费物理结果；后者关系到这一物理步里有哪些工作可以摊给 worker。源码里的 <code>p.PhysicsRunsOnGT</code> 就能把顶层推进任务安排回游戏线程，碰撞批次仍可分发。<code>p.Chaos.SingleWorkerPhysics</code> 则能收窄宽窄相与岛组的 worker 路径。实际用了几核、左右两堆是否同时执行，要看该次运行的配置和任务轨迹。</p> 
-                    <p>可按这几个文件回查：顶层派发在 <code>PhysicsSolverBase.cpp</code>，子步在 <code>PBDRigidsSolver.cpp</code>、<code>PBDRigidsEvolutionGBF.cpp</code>，碰撞批次在 <code>SpatialAccelerationBroadPhase.cpp</code>，分组与组内配色分别在 <code>IslandGroupManager.cpp</code>、<code>SolverPartitionManager.cpp</code> 和 <code>ConstraintGroupSolver.cpp</code>。<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Chaos/FPhysicsSolverBase">Epic 的 solver API</a> &middot; <a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Chaos/FPBDIslandManager">Epic 的岛管理器 API</a> &middot; <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FConstraintContainerSolver?application_version=5.8">Epic 对岛组并行求解的说明</a></p> 
-                    <section class="problems" aria-label="Chaos CPU 的二维练习" data-topic="chaos-jobs">
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question">
-                            <summary>方格纸上，左右两摞的底面都压在固定地面。现在给最上层 C、F 之间加一根距离关节。加之前和之后，各有几个动态约束岛？</summary>
-                            <p>先从 C 沿动态约束往下走，只能到 B 和 A。D、E、F 组成另一个连通分量。固定地面提供接触边界，两堆都不会改写它的运动状态。加 C&ndash;F 关节后，可以沿 A&ndash;B&ndash;C&ndash;F&ndash;E&ndash;D 走遍六块。</p>
-                            <p><b>答案：</b>岛数从 2 变成 1。还可以把碰撞检测拆批，但整摞左边和整摞右边已经不能独立求解。</p>
-                        </details>                         
-                        <details class="math-question">
-                            <summary>看左摞的三个接触。假设&ldquo;地面&ndash;A&rdquo;&ldquo;A&ndash;B&rdquo;&ldquo;B&ndash;C&rdquo;分别要 2、3、4 个时间单位。两名 worker 按颜色逐批做一轮，忽略派发开销，最短多久？</summary>
-                            <p>&ldquo;地面&ndash;A&rdquo;和&ldquo;B&ndash;C&rdquo;修改的动态刚体不重合，可放到第一色。这一批用时 max(2,4)=4。&ldquo;A&ndash;B&rdquo;与前两项各共享一个刚体，单独一色，要 3。反过来先做&ldquo;A&ndash;B&rdquo;也一样。</p>
-                            <p><b>答案：</b>两色共 7 个时间单位，逐项执行共 9 个。这是假设已经启用分色的排程算例。</p>
-                        </details>                         
-                    </section>                     
-                    <h3 id="chaos-gpu">Chaos 的哪一步在 CPU 上？GPU 又算什么？</h3> 
-                    <p>沿用文末那对边长 2 cm 的正方形。A 的左下角在 (0,0)，B 的左下角在 (1.5,1)。固定 A，B 向右移 0.5 cm 就刚好贴住。这个几何答案在纸上已经能算出来。放进引擎，还要追一层：<strong>哪段代码生成接触，又是哪段代码写回刚体的速度和位姿？</strong></p> 
-                    <div class="table-wrap">
-                        <table> 
-                            <caption>同一帧里，物理线程、GPU 场查询和刚体计算着色器各自交付什么</caption>                             
-                            <thead>
-                                <tr>
-                                    <th scope="col">代码路径</th>
-                                    <th scope="col">输入和输出</th>
-                                    <th scope="col">执行位置</th>
-                                </tr>
-                            </thead>                             
-                            <tbody> 
-                                <tr>
-                                    <th scope="row">UE 5.8 的 Chaos 世界刚体</th>
-                                    <td>由形状对生成接触，再把接触等约束分组求解，更新刚体状态。</td>
-                                    <td>本次核对的 C++ 路径在 CPU 上。可把各岛组分配给工作线程。</td>
-                                </tr>                                 
-                                <tr>
-                                    <th scope="row">UE 的世界物理场</th>
-                                    <td>在给定位置读取力、速度等配置的场数据。Niagara 或材质可从分级网格（clip map）取样，得到该位置的场值。</td>
-                                    <td>这种取样可以在 GPU 上运行。它的输出是场值；两方块之间的接触仍由各自的刚体后端处理。</td>
-                                </tr>                                 
-                                <tr>
-                                    <th scope="row">本项目的 BFVGpuSim</th>
-                                    <td>提交候选凸包对，生成接触，运行约束迭代，再从 GPU 回读位姿和事件。</td>
-                                    <td>CPU 通过 UE 渲染依赖图（RDG）提交计算任务，GPU 执行项目自己的计算着色器。</td>
-                                </tr>                                 
-                            </tbody>
-                        </table>
-                    </div>                     
-                    <p>看 Chaos 的 <code>PBDRigidsEvolutionGBF.cpp</code>，一个物理步里先调用 <code>RunBroadPhase</code>、<code>RunNarrowPhase</code>，再交给 <code>IslandGroupManager.Solve</code>。跟进 <code>IslandGroupManager.cpp</code>，能看到工作由 <code>PhysicsParallelFor</code> 或 <code>UE::Tasks::Launch</code> 分发。这里开并行，是让多个 CPU 任务分担约束。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandGroupManager?application_version=5.8">Epic 的岛组求解 API</a></p> 
-                    <p>对于本文追踪的 UE 5.8 世界刚体求解，没有找到把这两块的通用碰撞与约束迭代直接切到 GPU 的入口。另一个能确认的 GPU 用例是 Chaos Flesh 的轮胎演示：它把轮胎表面采样结果写入纹理，GPU 用这些数据移动可见轮胎的网格顶点。这个 pass 写的是渲染顶点；要判断是否把默认世界刚体移到 GPU，还得找到写刚体位姿与速度的求解 pass。<a href="https://dev.epicgames.com/documentation/unreal-engine/chaos-flesh-quickstart?application_version=5.8">Epic 的轮胎形变示例</a></p> 
-                    <p>再看项目的 <code>BFVGpuWorld.cpp</code> 和 <code>BFVGpuSimStep.usf</code>。前者登记并派发 compute pass，后者实际读写 GPU 缓冲区。下面取把窄相拆成两个 pass 的 GPU 变体 5。教学伪代码省略缓存、休眠和容量检查。</p> 
-                    <pre><code>候选对 = GPU宽相找邻居(各刚体的包围体)
-可能接触的对 = NarrowCS(候选对)          // 用 GJK 距离与接触容差筛选
-接触 = ManifoldCS(可能接触的对)          // 穿透时沿 SAT 轴生成接触
-GPU求解(接触, 刚体状态缓冲)             // 按所选变体更新速度和位姿
-排入回读队列(位姿, 事件)</code></pre> 
-                    <p>因此，看到 GPU 给粒子采样风场，只能定位到表中第二行。要确认当前方块的碰撞由 GPU 计算，可以在捕获中找自研插件的 <code>BFV.Narrow</code>、<code>BFV.Manifold</code> 及求解 pass。Epic 对场数据的 CPU 与 GPU 消费者分别有说明。<a href="https://dev.epicgames.com/community/learning/tutorials/Y5p7/unreal-engine-world-physics-fields">Epic 的 World Physics Fields 教程</a> &middot; <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosNiagara/UNiagaraDataInterfacePhysicsFiel-?application_version=5.8">ChaosNiagara 场查询接口</a></p> 
-                    <div class="problems" data-topic="chaos-gpu"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question">
-                            <summary>固定 A，将 B 从 (1.5,1) 平移 (+0.25,−0.5) cm。新的最短推出向量是多少？改由 GPU 计算会改变这项几何结果吗？</summary>
-                            <ol>
-                                <li>B 的新左下角在 (1.75,0.5)。向右推到 A 的右边，需要 2−1.75=0.25 cm；向上需 2−0.5=1.5 cm。</li>
-                                <li>向左、向下分别需 3.75、2.5 cm。沿坐标轴推出最短的是向右。</li>
-                            </ol>
-                            <p class="answer">平移 (+0.25,0) cm。对相同形状、姿态和几何定义，这个理想值与执行设备无关。实际程序还要考虑浮点误差与接触容差。</p>
-                        </details>                         
-                        <details class="math-question">
-                            <summary>平面场网格的一格宽、高各为 2。左下、右下、左上、右上角的场向量依次是 (0,0)、(4,0)、(0,2)、(4,6)。在距左下角 (0.5,1.5) 处双线性采样，会读到哪个向量？</summary>
-                            <ol>
-                                <li>横向权重是 0.5/2=¼。先沿下边和上边分别插值，得到 (1,0) 和 (1,3)。</li>
-                                <li>纵向权重是 1.5/2=¾。在这两个向量之间取四分之三，得到 (1,2.25)。</li>
-                            </ol>
-                            <p class="answer">GPU 场查询可以返回 (1,2.25)。要得到方块的接触法线，还需要输入两个方块的几何和位姿。</p>
-                        </details>                         
-                    </div>                     
-                    <p>回到开头那笔冲量：几何查询给出方向和接触点，求解器用它们改刚体状态，调度器处理哪些计算可以同时做。看性能时也应分别找到这三段。</p> 
-                    <h2 id="summary">总结：同一对方块的四种状态</h2> 
+                    <h3 id="summary">总结：同一对方块的四种状态</h3> 
                     <p>画两个边长 2 cm 的正方形，边都平行于坐标轴。A 的左下角钉在 (0,0)，只移动 B。先看两块之间的缝，再看右图的原点落在灰色差集的哪里。两幅图中每一格都表示 1 cm。</p> 
                     <fieldset class="case-switch">
                         <legend>换一个 B 的位置</legend>
@@ -1722,6 +1134,617 @@ GPU求解(接触, 刚体状态缓冲)             // 按所选变体更新速度
                             <p class="answer"><strong>答案</strong>　A 移 (−0.0625,0) cm，B 移 (0.1875,0) cm，相对分开 0.25 cm。</p> 
                         </details>                         
                     </section>                     
+                    <h3 id="glossary">术语表 Glossary</h3> 
+                    <div class="table-wrap">
+                        <table> 
+                            <tbody>
+                                <tr>
+                                    <th>English</th>
+                                    <th>意思</th>
+                                </tr>                                 
+                                <tr>
+                                    <td>Minkowski difference / sum</td>
+                                    <td>A − B，等价于 A + (−B)</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>CSO（Configuration Space Obstacle）</td>
+                                    <td>A − B 的另一个名字</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>support mapping / support point</td>
+                                    <td>给一个方向，返回形状上那个方向最远的点</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>simplex</td>
+                                    <td>二维 GJK 本轮保留的点、线段或三角形，最多 3 个顶点</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>separating axis</td>
+                                    <td>能把两个形状投影分开的轴</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>early out</td>
+                                    <td>找到一条 separating axis 就提前结束</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>penetration depth</td>
+                                    <td>两块重叠时，原点到 A − B 边界的最短距离</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>contact normal</td>
+                                    <td>推出方向</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>EPA（Expanding Polytope Algorithm）</td>
+                                    <td>从 GJK 的 simplex 出发，向外扩展 A − B 的边界，求 penetration depth</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>Gauss map</td>
+                                    <td>在单位圆上按方向记录支撑特征。多边形的边对应外法线方向，顶点对应一段方向角</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>reference face / incident face</td>
+                                    <td>这里是用来裁剪的参考边 / 被裁剪的入射边</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>manifold</td>
+                                    <td>一组接触点；本文二维直边裁剪最多留下两个端点</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>feature flipping</td>
+                                    <td>同一对物体逐帧在不同的 face 之间来回切换，接触点会抖</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>warm start</td>
+                                    <td>用上一帧的结果作为这一帧的起点</td>
+                                </tr>                                 
+                                <tr>
+                                    <td>TIM（运动界限检查）</td>
+                                    <td>上一帧距离减去这一帧最大接近量，仍大于容差就跳过 GJK</td>
+                                </tr>                                 
+                            </tbody>
+                        </table>
+                    </div>                     
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="glossary"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>平面凸多边形顶点依次为 (0,0)、(3,0)、(2,2)、(0,1)，单位为 cm。沿 d=(1,2) 求 support point。再把方向改成单位向量 d/√5，支撑点和标量投影各有什么变化？</summary>                             
+                            <ol> 
+                                <li>各顶点与 d 的点积依次为 0、3、6、2，最大值 6 在 (2,2) 取得。</li>                                 
+                                <li>除以 √5 把每个点积乘上同一个正数 1/√5，最大值仍由同一顶点取得。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　支撑点始终是 (2,2)。点积从 6 变成 6/√5，沿单位方向的投影长度为 6/√5 cm。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>GJK 在差集里暂时保留两点 P=(−2,1)、Q=(2,1)，单位为 m。这个 simplex 是什么形状？求单纯形上离原点最近的点 v，写出下一次支撑查询的方向。</summary>                             
+                            <ol> 
+                                <li>两个不同点张成线段。PQ 平行于 x 轴，原点到所在直线 y=1 的垂足是 (0,1)，在 P、Q 之间。</li>                                 
+                                <li>从 v 看向原点的向量为 (0,0)−(0,1)=(0,−1)。1 m 是原点到当前线段的距离，整个差集还可能有更近的点。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　单纯形为线段 PQ，最近点 v=(0,1) m，下一次沿 (0,−1) 查询。</p> 
+                        </details>                         
+                    </section>                     
+                    <h2 id="engineering">第二部分　物理引擎的工程实现</h2>
+                    <h3 id="chaos">Chaos 遇到&ldquo;全都重叠&rdquo;时怎么做</h3> 
+                    <p>读的是 UE 5.8 引擎源码 <code>Chaos/SAT.h</code> 和 <code>CollisionOneShotManifolds.cpp</code>。先说结论：<b>convex vs convex，Chaos 默认不用 SAT</b>，用的是 GJK + EPA；这里核对的另一条 SAT 路径用于 convex vs triangle（地形、三角网格），开关是 <code>p.Chaos.Collision.UseConvexTriangleGJKSAT</code>，默认打开。</p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>两块凸多边形的差集最近点是 (−0.3,0.4) cm，且原点在差集外。该用距离结果还是进入穿透求解？间隙是多少？</summary>                             
+                            <ol> 
+                                <li>原点在外，说明形状分开。</li>                                 
+                                <li>最近点向量的长度为 √(0.3²+0.4²)=0.5 cm。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　用距离结果，间隙为 0.5 cm。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>GJK 找到三个差点 (−2,−1)、(2,−1)、(0,2)。原点是否在这个单纯形内部？引擎再求什么量才能把 B 推到刚好接触？</summary>                             
+                            <ol> 
+                                <li>三个点的平均值为 (0,0)，且它们不共线。每个点权重都是 1/3，因此原点严格在内部。</li>                                 
+                                <li>几何距离此时为零。当前单纯形只是差集的一部分，不能把它任意一条边的距离直接作为最终深度。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　还要在完整差集上求最近边界点，读出推出的长度与方向。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="chaos-cc">convex vs convex：GJK &rarr; EPA</h4> 
+                    <p>分开时 GJK 求最近点和距离（带 warm start）。重叠时交给 <b>EPA</b>（Expanding Polytope Algorithm）：从 GJK 包住原点的 simplex 出发，把 A − B 的边界一点点向外&ldquo;吹&rdquo;出来，找到离原点最近的面，它的 normal 就是推出方向，距离就是 depth。</p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-cc"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>A、B 是边长均为 2 的正方形，边平行于坐标轴。A 的中心为 (0,0)，B 的中心为 (4,3)。画出两块之间的最短线段，算它的长度。这种状态需要进入 EPA 吗？</summary>                             
+                            <ol> 
+                                <li>A 的右上角是 (1,1)，B 的左下角是 (3,2)。A 中任一点到 B 的横向间隔至少为 2，纵向间隔至少为 1，这两个角同时取到最小值。</li>                                 
+                                <li>连接它们的向量是 (2,1)，长度为 √(2²+1²)=√5。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　最近距离是 √5，约 2.24。两块仍分开，GJK 的距离结果已足够。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>A 是菱形 |x|+|y|≤2，B 是同样的菱形，中心在 (2,1)。它们的差集为 |x+2|+|y+1|≤4。原点位于哪里？用 EPA 的几何意义求 B 最短的推出向量。</summary>                             
+                            <ol> 
+                                <li>代入原点得到 3&lt;4，所以原点严格在差集内部。</li>                                 
+                                <li>差集右上边满足 x+y=1，离原点 1/√2。其余三条边所在直线离原点分别是 3/√2、5/√2、7/√2，因此右上边最近。</li>                                 
+                                <li>右上边外法线为 (1,1)/√2，乘以深度 1/√2。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　B 平移 (0.5,0.5) 后刚好接触，最短推出距离为 1/√2。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="chaos-sat">用二维边法线读 SATPenetration 的符号</h4> 
+                    <p>先测 A 的边法线，再测 B 的边法线。给每条轴保留带符号的距离：正数表示有缝，零表示刚贴住，负数表示沿这条轴还要移开一段。若所有值都为负，−0.2 和 −0.8 之间要选 −0.2，因为沿它只需挪 0.2。轴必须都是单位向量，这两个数才能直接比较。</p> 
+                    <details class="engine-note">
+                        <summary>工程对照：原记录里的三轮筛选与轴偏好</summary>                         
+                        <ol> 
+                            <li>
+                                <b>B 的每个面 vs A 的顶点</b>：对 B 的每个面，找 A 里离它最近（最靠里）的顶点，算 signed distance。
+                            </li>                             
+                            <li>
+                                <b>A 的每个面 vs B 的顶点</b>：反过来再做一遍。这就是上面图 1b 那个&ldquo;为什么也要循环 B&rdquo;。
+                            </li>                             
+                            <li>
+                                <b>edge × edge</b>：只试通过 
+                                <code>IsMinkowskiSumFace</code> 的 edge 对。
+                            </li>                             
+                        </ol>                         
+                        <p>任何一轮里只要某条轴的距离大于 <code>CullDistance</code>，就是分开了，直接返回。三轮都没分开时，挑 <b>signed distance 最大</b>的那条：全是负数时，最大就是穿透最浅，等价于&ldquo;重叠最小的轴&rdquo;。挑的时候有两个偏好：</p> 
+                        <ul> 
+                            <li>
+                                <b>PlaneBias</b>：偏好 face，不偏好 edge。edge&ndash;edge 那条要比最好的 face 轴明显更浅才用，因为 face 接触能出多个接触点，edge 只有一个。
+                            </li>                             
+                            <li>
+                                <b>ObjectBias</b>：两边的 face 差不多时固定偏向一边，防止逐帧来回跳（feature flipping），否则接触点会抖。
+                            </li>                             
+                        </ul>                         
+                    </details>                     
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-sat"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>平面里 A 是 [0,3]×[0,2] 的矩形，B 是 [2.25,4.25]×[1.5,3.5] 的矩形。把穿透记成负值，不加特征偏好时，哪条候选轴的有符号距离最大？B 要怎样移动？</summary>                             
+                            <ol> 
+                                <li>两块的边分别平行于 x、y 轴，平面的候选法线只有这两个方向。</li>                                 
+                                <li>向右错开需要 3−2.25=0.75，向上错开需要 2−1.5=0.5。反方向推出所需的位移都更长。</li>                                 
+                                <li>两个有符号距离是 −0.75 与 −0.5，较大的是 −0.5。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　选择 y 轴，B 向上移动 (0,0.5) 后刚好接触。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>A 是 [0,1]×[0,1] 的正方形。B 的三个顶点是 (0.8,1.5)、(1.5,0.8)、(1.5,1.5)。用 B 的斜边法线检查两者，若剔除门槛取 0.2，能否提前退出？</summary>                             
+                            <ol> 
+                                <li>B 的斜边满足 x+y=2.3，取朝右上的单位法线 n=(1,1)/√2。B 在这根轴上的最小投影是 2.3/√2。</li>                                 
+                                <li>A 最靠右上的是 (1,1)，其投影为 2/√2。轴上间隙为 (2.3−2)/√2，约 0.212。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　可以。斜边轴上的间隙超过 0.2，已经找到一条能提前退出的分离轴。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="chaos-manifold">选出轴之后：生成 manifold</h4> 
+                    <p>在二维图里选定一条参考边，再用穿过它两个端点、垂直于参考边的两条直线，裁剪另一块的入射边。把裁完后还在接触容差内的端点留下。方块平放在地面上通常留下左右两个点；方块斜着用一个角碰地时，通常只留下角上那一个点。</p> 
+                    <details class="engine-note">
+                        <summary>工程对照：Chaos 与 GPU 后端的接触生成</summary>                         
+                        <ul> 
+                            <li>沿 contact normal 在两个物体上各找一个最正对它的面（
+                                <code>SelectContactPlane</code>），更正对的那个当 
+                                <b>reference face</b>，另一个是 
+                                <b>incident face</b>。这里也有 0.002 的偏好防抖。
+                            </li>                             
+                            <li>两个面都不正对 normal：是 edge&ndash;edge 接触，只出 1 个点。</li>                             
+                            <li>否则是 vertex&ndash;face 接触：用 reference face 的侧边裁剪 incident face 的多边形，留下穿进去的点，最多 4 个。</li>                             
+                        </ul>                         
+                        <div class="table-wrap">
+                            <table> 
+                                <tbody>
+                                    <tr>
+                                        <th></th>
+                                        <th>Chaos</th>
+                                        <th>我们的 GPU 版</th>
+                                    </tr>                                     
+                                    <tr>
+                                        <td>convex vs convex，穿透时</td>
+                                        <td>GJK &rarr; <b>EPA</b></td>
+                                        <td>GJK &rarr; <b>SAT</b></td>
+                                    </tr>                                     
+                                    <tr>
+                                        <td>SAT 怎么挑轴</td>
+                                        <td>最浅的；PlaneBias 偏好 face，ObjectBias 偏好 B 的面</td>
+                                        <td>最浅的；偏好 face（edge 轴要好 5% + 5 mm 才用）</td>
+                                    </tr>                                     
+                                    <tr>
+                                        <td>edge × edge 剔除</td>
+                                        <td>只试 Minkowski 面上的 edge 对</td>
+                                        <td>全部 edge 方向两两试（SAT 慢的主要原因）</td>
+                                    </tr>                                     
+                                    <tr>
+                                        <td>生成接触点</td>
+                                        <td>reference / incident face 裁剪，≤ 4 点；edge&ndash;edge 1 点</td>
+                                        <td>一样</td>
+                                    </tr>                                     
+                                </tbody>
+                            </table>
+                        </div>                         
+                    </details>                     
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-manifold"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>参考边从 (0,0) 连到 (2,0)，实体在 y≤0 一侧。入射边从 (−1,−0.6) 连到 (3,−0.2)。先用参考边两端的侧平面裁剪，留下哪两个端点？各压进参考面多深？</summary>                             
+                            <ol> 
+                                <li>入射边的斜率为 0.4/4=0.1，写成 y=0.1x−0.5。</li>                                 
+                                <li>两端侧边界是 x=0 与 x=2。在这两处分别得到 y=−0.5 与 y=−0.3，均在参考面内侧。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　保留 (0,−0.5) 与 (2,−0.3)，穿透深度分别是 0.5 与 0.3。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>斜着的参考边从 (0,0) 到 (2,2)，单位外法线为 n=(−1,1)/√2。侧边界裁完后还剩候选点 P=(1,0)、Q=(1,2)。按有符号距离≤0 保留接触，哪个点留下？它在参考边上的垂足在哪？</summary>                             
+                            <ol> 
+                                <li>参考边经过原点，所以有符号距离就是点与 n 的点积。P 的结果为 −1/√2，Q 为 +1/√2。</li>                                 
+                                <li>P 在面内侧。把它向外移到参考边上，垂足为 P−(n&middot;P)n=(1,0)+(−1/2,1/2)。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　只保留 P。深度为 1/√2，垂足在 (0.5,0.5)。</p> 
+                        </details>                         
+                    </section>                     
+                    <h3 id="ours">我们的 GPU 版怎么组合</h3> 
+                    <p>每个凸包对一个 GPU 线程，流程是：</p> 
+                    <ol> 
+                        <li>
+                            <b>TIM</b>：用缓存的分离距离和这一步的最大接近量，判断能不能跳过。
+                        </li>                         
+                        <li>
+                            <b>GJK</b>，带暖启动：分开时得到距离和方向。距离在 3 cm 容差以内，就沿 GJK 的方向做面裁剪，生成最多 4 个预测接触点。
+                        </li>                         
+                        <li>GJK 说相交时，转 
+                            <b>SAT</b> 求深度和法线，再做面裁剪出接触点。SAT 也有缓存：浅接触先试上一步的轴，每 8 步做一次全量。
+                        </li>                         
+                    </ol>                     
+                    <p>实测效果（CPU 镜像，同一套 158 块碎块落地）：</p> 
+                    <ul> 
+                        <li>GJK 暖启动：平均迭代次数从 4.7 降到 1.0。</li>                         
+                        <li>SAT 轴缓存：CPU 镜像测试里，每帧 6.3 ms 降到 2.6 ms，记录的落地结果相同。</li>                         
+                    </ul>                     
+                    <p>相关代码在 <code>Plugins/BFVGpuSim/Shaders/Private/BfvConvexCore.ush</code>：<code>bfvGjk</code>、<code>bfvSat</code>、<code>bfvSatCached</code>，TIM 在 <code>BFVGpuSimStep.usf</code> 的 <code>NarrowCS</code> 开头。</p> 
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="ours"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>项目用 3 cm 的预测接触容差。取 A=[0,4]×[0,3]、B=[6,8]×[1,4]，单位为 cm。本帧 TIM 未早出。距离版 GJK 将给出多大间距和什么方向（从 A 到 B）？按 A 的右边裁剪，预测接触覆盖哪段 y？</summary>                             
+                            <ol> 
+                                <li>两矩形在 y 上重叠，而 x 上相隔 6−4=2 cm。最近点可取 (4,2) 与 (6,2)，方向为 (1,0)。</li>                                 
+                                <li>2 cm 小于容差，可进入预测接触。沿 y 裁剪得到 [0,3] 与 [1,4] 的交集 [1,3]。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　间距 2 cm，法线 (1,0)，裁剪后 y 从 1 到 3 cm。此刻仍有间隙，走预测接触分支。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>一次完整 SAT 复查中，A=[0,5]×[0,3]、B=[4,6]×[2.75,4]，单位为 cm，GJK 已确认相交。上次缓存轴为 +x。沿缓存轴把 B 推出要多远？再检查 y 轴，最短推出向量是多少？</summary>                             
+                            <ol> 
+                                <li>向 +x 把 B 的左边推到 A 的右边，需 5−4=1 cm。反向要推 6 cm。</li>                                 
+                                <li>向 +y 把 B 的下边推到 A 的上边，需 3−2.75=0.25 cm，反向需 4 cm。矩形的独立候选轴只有 x、y。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　缓存轴给出 1 cm；完整复查选中 +y，最短推出向量为 (0,0.25) cm。</p> 
+                        </details>                         
+                    </section>                     
+                    <h3 id="engine-physics">从一对凸包到一帧物理：Havok 和 Chaos 在哪一层分工？</h3> 
+                    <p>刚才的二维图停在&ldquo;找到接触点&rdquo;。引擎还得把这个接触变成一条约束，改写两块的运动，再把结果交回游戏。一个 <em>job</em> 是可以入队的工作，<em>worker</em> 是从队列取工作的 CPU 线程。读源码时，先分清眼下看到的是一个数学函数、一个求解阶段，还是一次真的任务派发。</p> 
+                    <div class="engine-example">
+                        <p><b>顺着一个接触点算到新速度。</b> 两个方块沿斜法线 n=(0.6,0.8) 正碰，法线从 A 指向 B。A 重 2 kg，以 (1.8,2.4) m/s 运动。B 重 1 kg，起初静止。接触线穿过两块的质心，令摩擦和恢复系数都为零。下面是一次孤立接触的手算，便于认出引擎里&ldquo;求解&rdquo;这步在改什么。</p> 
+                        <pre><code>vn = dot(vB − vA, n)              = −3 m/s
+j  = −vn / (1/mA + 1/mB)          = 2 N&middot;s
+P  = j n                          = (1.2, 1.6) N&middot;s
+vA_new = vA − P/mA                = (1.2, 1.6) m/s
+vB_new = vB + P/mB                = (1.2, 1.6) m/s</code></pre> 
+                        <p>现在法向相对速度是零。若让 B 同时压在 C 身上，下一条 B&ndash;C 约束读到的 B 速度已被这一步改过。这就是一堆接触不能随意摊给几个线程、同时写回的原因。下面的图可以切换连接关系。</p>
+                    </div>                     
+                    <fieldset class="worker-figure">
+                        <legend>同一块地面上的两个方块堆</legend>                         
+                        <input class="case-radio" id="island-separate" type="radio" name="joint" checked="">
+                        <label for="island-separate">两堆分开</label>                         
+                        <input class="case-radio" id="island-join" type="radio" name="joint">
+                        <label for="island-join">给 B、D 加关节</label>                         
+                        <div class="worker-panels"> 
+                            <div class="worker-panel split-piles">
+                                <svg role="img" aria-label="两堆各自接触同一个固定地面" viewBox="0 32 280 112">
+                                    <title>两堆各自接触同一个固定地面</title>
+                                    <rect x="50" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="67.5" y="109" text-anchor="middle" fill="var(--heading)">A</text>
+                                    <rect x="50" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="67.5" y="74" text-anchor="middle" fill="var(--heading)">B</text>
+                                    <rect x="195" y="85" width="35" height="35" rx="2" fill="var(--b)" fill-opacity=".23" stroke="var(--b)" stroke-width="2"></rect>
+                                    <text x="212.5" y="109" text-anchor="middle" fill="var(--heading)">C</text>
+                                    <rect x="195" y="50" width="35" height="35" rx="2" fill="var(--b)" fill-opacity=".23" stroke="var(--b)" stroke-width="2"></rect>
+                                    <text x="212.5" y="74" text-anchor="middle" fill="var(--heading)">D</text>
+                                    <path d="M20 121H260" stroke="var(--muted)" stroke-width="3"></path>
+                                    <text x="140" y="139" fill="var(--muted)" text-anchor="middle" font-size="12">静态地面</text>
+                                </svg>
+                                <p><b>两个活动岛。</b> 左堆的约束会写 A、B，右堆会写 C、D。它们都能读固定地面的形状。若拆到不同任务，两名空闲 worker 可以同时开始；任务粒度也允许它们被装进同一组。</p>
+                            </div>                             
+                            <div class="worker-panel joined-piles">
+                                <svg role="img" aria-label="上方两块用关节连起来" viewBox="0 32 280 112">
+                                    <title>上方两块用关节连起来</title>
+                                    <rect x="50" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="67.5" y="109" text-anchor="middle" fill="var(--heading)">A</text>
+                                    <rect x="50" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="67.5" y="74" text-anchor="middle" fill="var(--heading)">B</text>
+                                    <rect x="195" y="85" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="212.5" y="109" text-anchor="middle" fill="var(--heading)">C</text>
+                                    <rect x="195" y="50" width="35" height="35" rx="2" fill="var(--a)" fill-opacity=".23" stroke="var(--a)" stroke-width="2"></rect>
+                                    <text x="212.5" y="74" text-anchor="middle" fill="var(--heading)">D</text>
+                                    <path d="M85 68H195" stroke="var(--ok)" stroke-width="3" stroke-dasharray="6 4"></path>
+                                    <text x="140" y="59" text-anchor="middle" fill="var(--ok)">关节</text>
+                                    <path d="M20 121H260" stroke="var(--muted)" stroke-width="3"></path>
+                                    <text x="140" y="139" fill="var(--muted)" text-anchor="middle" font-size="12">静态地面</text>
+                                </svg>
+                                <p><b>一个活动岛。</b> 新关节同时约束 B 和 D，左右两堆之间可以传力。刚才按两个独立岛分工的办法失效了。求解器仍可按依赖拆分一部分内部工作，能否并行取决于接触关系、配置和任务大小。</p>
+                            </div>                             
+                        </div>
+                    </fieldset>                     
+                    <section class="problems" aria-label="本节的二维计算题" data-topic="engine-physics"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question"> 
+                            <summary>令 A、B 各重 1 kg，法线 n=(0.6,0.8)。A 以 (3,4) m/s 撞向静止的 B，接触线穿过质心，摩擦和恢复系数为零。B 的新速度是多少？</summary>                             
+                            <ol> 
+                                <li>vn=(vB−vA)&middot;n=−5 m/s，总逆质量为 2 kg⁻¹。</li>                                 
+                                <li>冲量大小 j=5/2 N&middot;s，乘 n 后得到 P=(1.5,2) N&middot;s。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　B 的新速度是 (1.5,2) m/s。</p> 
+                        </details>                         
+                        <details class="math-question"> 
+                            <summary>平面上的四个活动块形成接触 A&ndash;B、B&ndash;C、C&ndash;D。假设一项工作只更新自己那对方块的速度，哪两项可以在同一批并行，哪项要等？</summary>                             
+                            <ol> 
+                                <li>A&ndash;B 写 A、B，C&ndash;D 写 C、D，二者没有共同刚体。</li>                                 
+                                <li>B&ndash;C 同时需要 B 和 C 的速度，与另外两项都有写冲突。</li>                                 
+                            </ol>                             
+                            <p class="answer"><strong>答案</strong>　可先并行 A&ndash;B 和 C&ndash;D，再执行 B&ndash;C。这是无写冲突的一种分批方式。</p> 
+                        </details>                         
+                    </section>                     
+                    <h4 id="havok-jobs">Havok 2013.2：一个世界里的两堆碎块，谁来算？</h4> 
+                    <p>取一个 1/60 秒的教学步长。地板左边的 A、B 正在碰撞，右边的 C、D 也在碰撞。假设这一步开始时它们恰好组成两个活跃的 <em>simulation island</em>（模拟岛），两个岛之间没有接触或其他约束。左边求冲量要同时读写 A、B 的速度；右边求冲量只涉及 C、D。两块工作能否同时进行，取决于这个世界走哪一个步进入口。</p> 
+                    <figure class="call-tree">
+                        <figcaption>沿农舍默认路径读源码，缩进一层表示进入下一层调用。求解器的三个子节点发生在有约束的岛上。</figcaption>                         
+                        <ul>
+                            <li>
+                                <code>ABFVFarmActor::HavokTick</code> 
+                                <span>农舍 Actor 收到本次步长</span> 
+                                <ul>
+                                    <li>
+                                        <code>bfvStep &rarr; hkpWorld::stepDeltaTime</code> 
+                                        <span>从工程包装层进入刚体世界</span> 
+                                        <ul>
+                                            <li>
+                                                <code>hkpSimulation::stepDeltaTime</code> 
+                                                <span>组织这一帧的三个阶段</span> 
+                                                <ul>
+                                                    <li>
+                                                        <code>integrate &rarr; integrateIsland</code> 
+                                                        <span>逐个处理活动岛</span> 
+                                                        <ul>
+                                                            <li>
+                                                                <code>hkpConstraintSolverSetup::solve</code> 
+                                                                <ul>
+                                                                    <li>
+                                                                        <code>_buildAccumulators</code> 
+                                                                        <span>收集刚体速度</span>
+                                                                    </li>                                                                     
+                                                                    <li>
+                                                                        <code>_buildJacobianElements</code> 
+                                                                        <span>把接触和关节写成约束</span>
+                                                                    </li>                                                                     
+                                                                    <li>
+                                                                        <code>hkSolveConstraints</code> 
+                                                                        <span>迭代求解，再写回运动结果</span>
+                                                                    </li>
+                                                                </ul>
+                                                            </li>
+                                                        </ul>
+                                                    </li>                                                     
+                                                    <li>
+                                                        <code>collide</code> 
+                                                        <span>宽相找候选，窄相更新接触</span>
+                                                    </li>                                                     
+                                                    <li>
+                                                        <code>advanceTime</code> 
+                                                        <span>推进模拟时间</span>
+                                                    </li>                                                     
+                                                </ul>
+                                            </li>
+                                        </ul>
+                                    </li>
+                                </ul>
+                            </li>
+                        </ul>
+                    </figure>                     
+                    <p>例如 A、B 已经贴住，上一步留下的接触会进入这一步的约束求解。一条法向约束会读取两块沿接触法线的相对速度，按逆质量和接触力臂求修正，再改写速度。若岛里没有待求的约束，<code>integrateIsland</code> 可以直接施力、积分和更新包围盒。上图中的函数名和调用顺序可在 <code>hkpSimulation.cpp</code> 与 <code>hkpConstraintSolverSetup.cpp</code> 核对。</p> 
+                    <p><b>先跟项目实际调用的那条线。</b> 农舍的 <code>ABFVFarmActor::HavokTick</code> 在游戏线程上依次做步前同步、调用 <code>bfvStep</code>、做步后处理。创建世界时 <code>bfvCreateWorld</code> 选的是离散模拟 <code>SIMULATION_TYPE_DISCRETE</code>。进入 <code>hkpSimulation</code> 后，正常的一步是先积分，再碰撞，再推进模拟时间。积分阶段的循环取出一个活跃岛，调用 <code>integrateIsland</code>，返回后才取下一个岛。在这条路径中，两个岛都是当前调用线程算的。农舍把 Tick 收到的 <code>DeltaSeconds</code> 向下传递。</p> 
+                    <p><b>SDK 还提供世界内部的任务队列。</b> 在支持该模式的 CPU 构建中，世界选用 <code>SIMULATION_TYPE_MULTITHREADED</code>，并用 <code>registerWithJobQueue</code> 登记动力学和碰撞的任务处理函数。下面沿 <code>hkpWorld::stepMultithreaded</code> 的调用顺序，看同样两个活跃岛怎么走：</p> 
+                    <ol> 
+                        <li>
+                            <b>准备任务。</b> 调用线程从 
+                            <code>initMtStep</code> 进入 
+                            <code>stepBeginSt</code>。这里取得活跃岛数，向 
+                            <code>hkJobQueue</code> 放进一个覆盖这批岛的 
+                            <code>hkpIntegrateJob</code>。有两个岛时，队列起初也只需一条记录。
+                        </li>                         
+                        <li>
+                            <b>让线程来取。</b> 
+                            <code>hkCpuJobThreadPool::processAllJobs</code> 把这条队列交给线程池。worker 的入口 
+                            <code>workerFunction</code> 调用队列的 
+                            <code>processAllJobs</code>。发起步进的线程也会调用同一个队列的 
+                            <code>processAllJobs</code>，可以亲自做一部分工作。
+                        </li>                         
+                        <li>
+                            <b>一次领出一个岛。</b> 出队时 
+                            <code>hkpIntegrateJob::popJobTask</code> 先交出一个岛，把剩余岛的索引留在队列里。某个线程可以领到 A、B，另一个线程可以领到 C、D。
+                            <code>hkJobQueue</code> 按任务类型与子类型派发；动力学处理函数把积分任务交给 
+                            <code>integrateJob</code>。其中有针对小岛的直接求解分支，也有继续派发准备速度数据、构建约束等子任务的分支。一座岛可以衍生多个任务，线程和岛没有固定对应关系。
+                        </li>                         
+                        <li>
+                            <b>收尾。</b> 调用线程处理完自己能取的工作，再调用线程池的 
+                            <code>waitForCompletion</code>，随后进入 
+                            <code>finishMtStep</code> 做本步的收尾。这样，调用者在整个步进返回后才能使用步后的世界状态。
+                        </li>                         
+                    </ol>                     
+                    <pre aria-label="同一世界的离散与多线程步进"><code>教学伪码 &middot; 按源码调用顺序简化
+农舍默认步进（游戏线程）
+  对每个活跃岛：在当前线程完成该岛的积分
+  处理碰撞，推进世界时间 
+SDK 世界内多线程步进
+  调用线程：初始化本步，把活跃岛范围入队
+  CPU 线程池：worker 从队列领取可运行的工作
+  调用线程：也从队列取工作 &rarr; 等待 worker &rarr; 完成本步</code></pre> 
+                    <p>工程里还有一个容易混淆的开关 <code>-bfvparallelstep</code>。开启后，<code>ABFVStepCoordinator</code> 收集每栋农舍自己的 world，调用 <code>bfvStepMany</code>。自建 <code>StepPool</code> 的 worker 按索引领取一整个 world，再对它调用同一个离散 <code>bfvStep</code>。两栋农舍可以同时步进；如果上述两堆碎块都在同一栋农舍里，它们仍落在同一次 world 调用里。只有一个 world 或只用一个线程时，包装层直接循环。这里追到的是项目 CPU 对照与随包 Physics2012 源码，零售游戏运行时的线程分配没有包含在这些记录里。</p> 
+                    <p><small>代码定位：工程 <code>BFVFarmActor.cpp</code>、<code>BFVStepCoordinator.cpp</code>、<code>BFVHavok.cpp</code>；SDK 的 <code>hkpWorld.cpp</code>、<code>hkpSimulation.cpp</code>、<code>hkpMultithreadedSimulation.cpp</code>、<code>hkpDynamicsJobs.inl</code>、<code>hkJobQueue.cpp</code> 与 <code>hkCpuJobThreadPool.cpp</code>。</small></p> 
+                    <section class="problems" aria-label="Havok 的二维练习" data-topic="havok-jobs">
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question">
+                            <summary>平面上有四个半径均为 0.5 m 的动态圆片，圆心依次为 A(0,0)、B(0.8,0.6)、C(4,3)、D(4.8,3.6)。圆片恰好接触就连一条边，除此之外没有约束。按接触连通性分组，哪些刚体必须在同一组求解？</summary>
+                            <p>A 到 B 的距离为 √(0.8²+0.6²)=1 m，C 到 D 也是 1 m，都等于两半径之和。两组间最近的是 B、C，距离 √(3.2²+2.4²)=4 m。接触图有 {A,B}、{C,D} 两个连通组，可以分别处理。组数本身不能推出实际用了几个 worker；引擎也可能把小组并到同一个调度单元。</p>
+                        </details>                         
+                        <details class="math-question">
+                            <summary>沿用两个独立岛。把速度看成本步接触求解后的给定值，各岛内两片的速度分别相同。A、B 为 (3,−6) m/s，C、D 为 (−1.5,3) m/s，接下来 1/60 s 忽略加速度。即使 C、D 先完成积分，A 和 C 的步后圆心应各在哪？</summary>
+                            <p>A 的位移是 (3,−6)/60=(0.05,−0.10) m，圆心到 (0.05,−0.10) m。C 的位移是 (−1.5,3)/60=(−0.025,0.05) m，圆心到 (3.975,3.05) m。每组只写自己的刚体，交换积分次序不影响这两个答案。读取整个 world 的步后结果时要等本次步进完成。</p>
+                        </details>                         
+                    </section>                     
+                    <h4 id="chaos-jobs">Chaos 的 CPU 把哪一段分给别的核？</h4> 
+                    <p>把两摞方块摆在同一块固定地面上。左边的 A 托着 B，B 托着 C。算 A&ndash;B 的接触时，求解器会改 B 的状态，随后算 B&ndash;C 就要读这个状态。右边 D、E、F 的位置和速度都用不着左边的结果。下面沿 UE 5.8 的刚体路径，看它在哪一步认出这两份独立的工作。</p> 
+                    <figure> 
+                        <svg viewBox="0 0 552 181" role="img" aria-label="左摞从下至上是 A、B、C，右摞是 D、E、F，各自压在同一固定地面。每摞的相邻方块接触，两摞之间没有活动刚体相连。" style="display:block;width:100%;max-width:38rem;height:auto;margin-inline:auto"> 
+                            <g fill="none" stroke-width="2"> 
+                                <path d="M22 150H530" stroke="var(--muted)"></path>                                 
+                                <g fill="var(--tint)" stroke="var(--a)">
+                                    <rect x="121" y="114" width="36" height="36"></rect>
+                                    <rect x="121" y="78" width="36" height="36"></rect>
+                                    <rect x="121" y="42" width="36" height="36"></rect>
+                                </g>                                 
+                                <g fill="var(--tint)" stroke="var(--b)">
+                                    <rect x="395" y="114" width="36" height="36"></rect>
+                                    <rect x="395" y="78" width="36" height="36"></rect>
+                                    <rect x="395" y="42" width="36" height="36"></rect>
+                                </g>                                 
+                            </g>                             
+                            <g fill="var(--heading)" text-anchor="middle" font-size="18"> 
+                                <text x="139" y="138">A</text>
+                                <text x="139" y="102">B</text>
+                                <text x="139" y="66">C</text>                                 
+                                <text x="413" y="138">D</text>
+                                <text x="413" y="102">E</text>
+                                <text x="413" y="66">F</text>                                 
+                            </g>                             
+                            <g fill="var(--muted)" text-anchor="middle" font-size="16">
+                                <text x="139" y="26">左堆</text>
+                                <text x="413" y="26">右堆</text>
+                                <text x="276" y="173">固定地面</text>
+                            </g>                             
+                        </svg>                         
+                        <figcaption>把每一摞的三块都设为清醒的动态刚体。接触力会改变方块，固定地面的位姿由场景给定。左右两摞因此可以各自构成一个约束岛。</figcaption>                         
+                    </figure>                     
+                    <ol> 
+                        <li>
+                            <b>游戏线程交出时间和输入。</b> 从 
+                            <code>FPhysicsSolverBase::AdvanceAndDispatch_External</code> 进。单线程调度分支当场推进；任务分支用 
+                            <code>TGraphTask</code> 串起输入处理和 
+                            <code>FPhysicsSolverAdvanceTask</code> 等任务。上一次推进若仍在执行，下一次挂上它的完成事件。后者进 
+                            <code>FPBDRigidsSolver::AdvanceSolverBy</code>，再由 
+                            <code>AdvanceOneTimeStepTask::DoWork</code> 推进每个实际物理子步。这里 
+                            <code>DoWork</code> 是直接调用，名字带 Task 并不额外创建一条线程。
+                        </li>                         
+                        <li>
+                            <b>先找碰撞，再建图。</b> 
+                            <code>FPBDRigidsEvolutionGBF::AdvanceOneTimeStepImpl</code> 积分预测位姿，更新空间加速结构。宽相先筛出可能相撞的刚体对。任务路径把候选分到若干工作批次，每个批次里的 
+                            <code>ProcessMidPhases</code> 逐对生成碰撞约束；不同批次可以同时做窄相。一个多边形对的 GJK 每一轮要接着上一轮的单纯形往下算。接触出来以后，
+                            <code>CreateConstraintGraph</code> 让接触、关节等容器更新图上的边，
+                            <code>CreateIslands</code> 更新岛。
+                        </li>                         
+                        <li>
+                            <b>把岛装进求解组。</b> 
+                            <code>FPBDIslandGroupManager::BuildGroups</code> 挑出清醒且有约束的岛，按约束数从多到少装组，同时考虑可用 worker 和每批目标工作量。一组能装下多个小岛。图里这两个岛可以独立求解，实际完全可能装进同一组，省去派发小任务的开销。
+                        </li>                         
+                        <li>
+                            <b>组里先准备数据，再迭代，最后写回。</b> 岛组调度 
+                            <code>ParallelMode</code> 的源码初值为 2，走 
+                            <code>UE::Tasks::Launch</code>；模式 1 走 
+                            <code>PhysicsParallelFor</code>，模式 0 顺序处理各组。任务模式给每组建立下面这条依赖链。数据量允许时，读入和写回都能分段；位置、速度、投影阶段各按配置次数执行，后一轮读取前一轮的结果。
+                        </li>                         
+                    </ol>                     
+                    <pre aria-label="Chaos 调用层级示意"><code>AdvanceAndDispatch_External           游戏线程交出输入和步长
+  └─ AdvanceSolverBy                  进入这次推进
+      └─ AdvanceOneTimeStepImpl       每个实际子步
+          ├─ RunBroadPhase / RunNarrowPhase
+          ├─ CreateConstraintGraph / CreateIslands
+          └─ IslandGroupManager       把清醒岛装组，派发可运行的任务</code></pre> 
+                    <p>位置迭代里也能手算一个简化接触。取同样的 A（2 kg）和 B（1 kg），法线为 (0.6,0.8)。假设两块的预测位置沿这根法线压入了 3 cm，只考虑平移，做一次完整的位置修正。按逆质量 1:2 分摊，A 沿反向挪 1 cm，即 (−0.6,−0.8) cm；B 沿正向挪 2 cm，即 (1.2,1.6) cm。两者相对分开了 3 cm。真实求解还会处理角运动、摩擦和迭代设置。</p> 
+                    <pre><code>对每个活动组，可并行开始
+  读入刚体 &rarr; 读入接触与关节
+  &rarr; 位置迭代 &rarr; 速度迭代 &rarr; 投影迭代
+  &rarr; 写回约束 &rarr; 写回刚体
+等待所有组完成，再使用本步的结果</code></pre> 
+                    <p><b>颜色是组内另一层选择。</b> 允许分区的求解器可以把不共用可写动态刚体的约束涂成同一色。同色任务能并行，不同色依次执行。比如左摞的&ldquo;地面&ndash;A&rdquo;和&ldquo;B&ndash;C&rdquo;能用同一色，&ldquo;A&ndash;B&rdquo;必须另排一色。在这份源码中，<code>PartitionManager.Partitioning</code> 初值是 0，组内贪心着色默认关闭。开启后还会检查求解器是否支持，以及这一组该类约束的数量是否达到门槛（初值 1,000）。标量碰撞容器支持这条分区路径，SIMD 碰撞容器在这处返回不支持。不要从三块方块的配色推算引擎为它派了几个任务。</p> 
+                    <p><b>异步物理和步内并行可以分别观察。</b> 前者关系到游戏线程何时等待或消费物理结果；后者关系到这一物理步里有哪些工作可以摊给 worker。源码里的 <code>p.PhysicsRunsOnGT</code> 就能把顶层推进任务安排回游戏线程，碰撞批次仍可分发。<code>p.Chaos.SingleWorkerPhysics</code> 则能收窄宽窄相与岛组的 worker 路径。实际用了几核、左右两堆是否同时执行，要看该次运行的配置和任务轨迹。</p> 
+                    <p>可按这几个文件回查：顶层派发在 <code>PhysicsSolverBase.cpp</code>，子步在 <code>PBDRigidsSolver.cpp</code>、<code>PBDRigidsEvolutionGBF.cpp</code>，碰撞批次在 <code>SpatialAccelerationBroadPhase.cpp</code>，分组与组内配色分别在 <code>IslandGroupManager.cpp</code>、<code>SolverPartitionManager.cpp</code> 和 <code>ConstraintGroupSolver.cpp</code>。<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Chaos/FPhysicsSolverBase">Epic 的 solver API</a> &middot; <a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/API/Runtime/Chaos/FPBDIslandManager">Epic 的岛管理器 API</a> &middot; <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FConstraintContainerSolver?application_version=5.8">Epic 对岛组并行求解的说明</a></p> 
+                    <section class="problems" aria-label="Chaos CPU 的二维练习" data-topic="chaos-jobs">
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question">
+                            <summary>方格纸上，左右两摞的底面都压在固定地面。现在给最上层 C、F 之间加一根距离关节。加之前和之后，各有几个动态约束岛？</summary>
+                            <p>先从 C 沿动态约束往下走，只能到 B 和 A。D、E、F 组成另一个连通分量。固定地面提供接触边界，两堆都不会改写它的运动状态。加 C&ndash;F 关节后，可以沿 A&ndash;B&ndash;C&ndash;F&ndash;E&ndash;D 走遍六块。</p>
+                            <p><b>答案：</b>岛数从 2 变成 1。还可以把碰撞检测拆批，但整摞左边和整摞右边已经不能独立求解。</p>
+                        </details>                         
+                        <details class="math-question">
+                            <summary>看左摞的三个接触。假设&ldquo;地面&ndash;A&rdquo;&ldquo;A&ndash;B&rdquo;&ldquo;B&ndash;C&rdquo;分别要 2、3、4 个时间单位。两名 worker 按颜色逐批做一轮，忽略派发开销，最短多久？</summary>
+                            <p>&ldquo;地面&ndash;A&rdquo;和&ldquo;B&ndash;C&rdquo;修改的动态刚体不重合，可放到第一色。这一批用时 max(2,4)=4。&ldquo;A&ndash;B&rdquo;与前两项各共享一个刚体，单独一色，要 3。反过来先做&ldquo;A&ndash;B&rdquo;也一样。</p>
+                            <p><b>答案：</b>两色共 7 个时间单位，逐项执行共 9 个。这是假设已经启用分色的排程算例。</p>
+                        </details>                         
+                    </section>                     
+                    <h4 id="chaos-gpu">Chaos 的哪一步在 CPU 上？GPU 又算什么？</h4> 
+                    <p>沿用文末那对边长 2 cm 的正方形。A 的左下角在 (0,0)，B 的左下角在 (1.5,1)。固定 A，B 向右移 0.5 cm 就刚好贴住。这个几何答案在纸上已经能算出来。放进引擎，还要追一层：<strong>哪段代码生成接触，又是哪段代码写回刚体的速度和位姿？</strong></p> 
+                    <div class="table-wrap">
+                        <table> 
+                            <caption>同一帧里，物理线程、GPU 场查询和刚体计算着色器各自交付什么</caption>                             
+                            <thead>
+                                <tr>
+                                    <th scope="col">代码路径</th>
+                                    <th scope="col">输入和输出</th>
+                                    <th scope="col">执行位置</th>
+                                </tr>
+                            </thead>                             
+                            <tbody> 
+                                <tr>
+                                    <th scope="row">UE 5.8 的 Chaos 世界刚体</th>
+                                    <td>由形状对生成接触，再把接触等约束分组求解，更新刚体状态。</td>
+                                    <td>本次核对的 C++ 路径在 CPU 上。可把各岛组分配给工作线程。</td>
+                                </tr>                                 
+                                <tr>
+                                    <th scope="row">UE 的世界物理场</th>
+                                    <td>在给定位置读取力、速度等配置的场数据。Niagara 或材质可从分级网格（clip map）取样，得到该位置的场值。</td>
+                                    <td>这种取样可以在 GPU 上运行。它的输出是场值；两方块之间的接触仍由各自的刚体后端处理。</td>
+                                </tr>                                 
+                                <tr>
+                                    <th scope="row">本项目的 BFVGpuSim</th>
+                                    <td>提交候选凸包对，生成接触，运行约束迭代，再从 GPU 回读位姿和事件。</td>
+                                    <td>CPU 通过 UE 渲染依赖图（RDG）提交计算任务，GPU 执行项目自己的计算着色器。</td>
+                                </tr>                                 
+                            </tbody>
+                        </table>
+                    </div>                     
+                    <p>看 Chaos 的 <code>PBDRigidsEvolutionGBF.cpp</code>，一个物理步里先调用 <code>RunBroadPhase</code>、<code>RunNarrowPhase</code>，再交给 <code>IslandGroupManager.Solve</code>。跟进 <code>IslandGroupManager.cpp</code>，能看到工作由 <code>PhysicsParallelFor</code> 或 <code>UE::Tasks::Launch</code> 分发。这里开并行，是让多个 CPU 任务分担约束。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandGroupManager?application_version=5.8">Epic 的岛组求解 API</a></p> 
+                    <p>对于本文追踪的 UE 5.8 世界刚体求解，没有找到把这两块的通用碰撞与约束迭代直接切到 GPU 的入口。另一个能确认的 GPU 用例是 Chaos Flesh 的轮胎演示：它把轮胎表面采样结果写入纹理，GPU 用这些数据移动可见轮胎的网格顶点。这个 pass 写的是渲染顶点；要判断是否把默认世界刚体移到 GPU，还得找到写刚体位姿与速度的求解 pass。<a href="https://dev.epicgames.com/documentation/unreal-engine/chaos-flesh-quickstart?application_version=5.8">Epic 的轮胎形变示例</a></p> 
+                    <p>再看项目的 <code>BFVGpuWorld.cpp</code> 和 <code>BFVGpuSimStep.usf</code>。前者登记并派发 compute pass，后者实际读写 GPU 缓冲区。下面取把窄相拆成两个 pass 的 GPU 变体 5。教学伪代码省略缓存、休眠和容量检查。</p> 
+                    <pre><code>候选对 = GPU宽相找邻居(各刚体的包围体)
+可能接触的对 = NarrowCS(候选对)          // 用 GJK 距离与接触容差筛选
+接触 = ManifoldCS(可能接触的对)          // 穿透时沿 SAT 轴生成接触
+GPU求解(接触, 刚体状态缓冲)             // 按所选变体更新速度和位姿
+排入回读队列(位姿, 事件)</code></pre> 
+                    <p>因此，看到 GPU 给粒子采样风场，只能定位到表中第二行。要确认当前方块的碰撞由 GPU 计算，可以在捕获中找自研插件的 <code>BFV.Narrow</code>、<code>BFV.Manifold</code> 及求解 pass。Epic 对场数据的 CPU 与 GPU 消费者分别有说明。<a href="https://dev.epicgames.com/community/learning/tutorials/Y5p7/unreal-engine-world-physics-fields">Epic 的 World Physics Fields 教程</a> &middot; <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosNiagara/UNiagaraDataInterfacePhysicsFiel-?application_version=5.8">ChaosNiagara 场查询接口</a></p> 
+                    <div class="problems" data-topic="chaos-gpu"> 
+                        <p class="problem-label">二维练习</p> 
+                        <details class="math-question">
+                            <summary>固定 A，将 B 从 (1.5,1) 平移 (+0.25,−0.5) cm。新的最短推出向量是多少？改由 GPU 计算会改变这项几何结果吗？</summary>
+                            <ol>
+                                <li>B 的新左下角在 (1.75,0.5)。向右推到 A 的右边，需要 2−1.75=0.25 cm；向上需 2−0.5=1.5 cm。</li>
+                                <li>向左、向下分别需 3.75、2.5 cm。沿坐标轴推出最短的是向右。</li>
+                            </ol>
+                            <p class="answer">平移 (+0.25,0) cm。对相同形状、姿态和几何定义，这个理想值与执行设备无关。实际程序还要考虑浮点误差与接触容差。</p>
+                        </details>                         
+                        <details class="math-question">
+                            <summary>平面场网格的一格宽、高各为 2。左下、右下、左上、右上角的场向量依次是 (0,0)、(4,0)、(0,2)、(4,6)。在距左下角 (0.5,1.5) 处双线性采样，会读到哪个向量？</summary>
+                            <ol>
+                                <li>横向权重是 0.5/2=¼。先沿下边和上边分别插值，得到 (1,0) 和 (1,3)。</li>
+                                <li>纵向权重是 1.5/2=¾。在这两个向量之间取四分之三，得到 (1,2.25)。</li>
+                            </ol>
+                            <p class="answer">GPU 场查询可以返回 (1,2.25)。要得到方块的接触法线，还需要输入两个方块的几何和位姿。</p>
+                        </details>                         
+                    </div>                     
+                    <p>回到开头那笔冲量：几何查询给出方向和接触点，求解器用它们改刚体状态，调度器处理哪些计算可以同时做。看性能时也应分别找到这三段。</p> 
                     <p><a href="../home/#articles">返回文章归档</a></p>
                 </article>
             </main>             
