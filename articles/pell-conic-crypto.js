@@ -129,14 +129,14 @@
     if (step === 0) {
       return [
         'G = ' + formatPoint(generator) + '\nQ = ' + name,
-        '灰点都是满足方程的格点。蓝点 G 是起点，黄圈 Q 是公开结果。先猜一下，Q 是 G 的第几次幂？'
+        '灰点都是满足方程的格点。蓝点 G 是起点，黄圈 Q 是公开结果。从单位点起数，乘 G 的次数就是指数。'
       ];
     }
     if (step === 1) {
       const [x, y] = target.point;
       return [
         't(G) = 13 + 6 × 4 ≡ ' + base + '\nt(Q) = ' + x + ' + 6 × ' + y + ' ≡ ' + target.value,
-        '这两行都取模 17。现在只剩一个问题，' + base + ' 的几次方余 ' + target.value + '？'
+        '这两行都取模 17。下一步沿着底数 ' + base + ' 的各次幂，找出余数 ' + target.value + ' 所在的格子。'
       ];
     }
     if (step === 2) {

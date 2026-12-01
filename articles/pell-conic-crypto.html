@@ -4,13 +4,14 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#1b1d1c">
-  <meta name="description" content="拿模 17 手算一遍 Pell 圆锥曲线。看公钥的两个坐标怎么变成模幂、私钥怎么被倒推，以及密钥交换和签名各会丢掉什么。">
-  <title>圆锥曲线加密，怎么从公钥倒回私钥？ | DOTAFS</title>
+  <meta name="description" content="用平面切开三维双圆锥，在二维双曲线上拖点做乘法，再用模 17 的例子算公钥、共享点和密文。">
+  <title>Pell 圆锥曲线加密 | DOTAFS</title>
   <link rel="icon" href="data:,">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=IBM+Plex+Mono:wght@400;500;600&amp;family=Noto+Sans+SC:wght@400;500;600&amp;display=swap" rel="stylesheet">
   <link rel="stylesheet" href="pell-conic-crypto.css">
+  <script src="pell-conic-geometry.js" defer></script>
   <script src="pell-conic-crypto.js" defer></script>
 </head>
 <body>
@@ -22,12 +23,19 @@
   <div class="layout">
     <aside class="rail">
       <nav class="toc" aria-label="本篇目录">
-        <a href="#public-key">公钥这俩点怎么来的</a>
-        <a href="#reduction">把两个坐标收成一个数</a>
-        <a href="#demo">图 1 · 从点倒回指数</a>
-        <a href="#large">参数真的很大怎么破</a>
-        <a href="#impact">破了，能拿到什么</a>
-        <a href="#ecc">跟椭圆曲线是一个事吗</a>
+        <a href="#cone">双圆锥与切平面</a>
+        <a href="#slice-examples" class="sub">四种截面的坐标</a>
+        <a href="#real-group">双曲线上的点乘法</a>
+        <a href="#parallel" class="sub">两条平行线</a>
+        <a href="#inverse" class="sub">平方和逆元</a>
+        <a href="#public-key">模 17 的点和公钥</a>
+        <a href="#orbit" class="sub">同一条曲线上的两个循环</a>
+        <a href="#reduction">点坐标换成模幂</a>
+        <a href="#demo" class="sub">模 17 的公钥演算</a>
+        <a href="#large">群阶和求解成本</a>
+        <a href="#impact">共享点与密文</a>
+        <a href="#recordings" class="sub">旧流量和签名</a>
+        <a href="#ecc">Pell 曲线与 ECC</a>
         <a href="#sources">出处</a>
       </nav>
     </aside>
@@ -35,59 +43,121 @@
       <details class="mobile-toc">
         <summary>本篇目录</summary>
         <nav aria-label="本篇目录">
-          <a href="#public-key">公钥这俩点怎么来的</a>
-          <a href="#reduction">把两个坐标收成一个数</a>
-          <a href="#demo">图 1 · 从点倒回指数</a>
-          <a href="#large">参数真的很大怎么破</a>
-          <a href="#impact">破了，能拿到什么</a>
-          <a href="#ecc">跟椭圆曲线是一个事吗</a>
-          <a href="#sources">出处</a>
-        </nav>
+        <a href="#cone">双圆锥与切平面</a>
+        <a href="#slice-examples" class="sub">四种截面的坐标</a>
+        <a href="#real-group">双曲线上的点乘法</a>
+        <a href="#parallel" class="sub">两条平行线</a>
+        <a href="#inverse" class="sub">平方和逆元</a>
+        <a href="#public-key">模 17 的点和公钥</a>
+        <a href="#orbit" class="sub">同一条曲线上的两个循环</a>
+        <a href="#reduction">点坐标换成模幂</a>
+        <a href="#demo" class="sub">模 17 的公钥演算</a>
+        <a href="#large">群阶和求解成本</a>
+        <a href="#impact">共享点与密文</a>
+        <a href="#recordings" class="sub">旧流量和签名</a>
+        <a href="#ecc">Pell 曲线与 ECC</a>
+        <a href="#sources">出处</a>
+      </nav>
       </details>
       <article>
         <header class="intro">
-          <p class="meta"><time datetime="2026-12-01">2026-12-01</time> · 密码学 · 正文约 8 分钟</p>
-          <h1>圆锥曲线加密，怎么从公钥倒回私钥？</h1>
-          <p>先给俩点，<code>G = (13, 4)</code>、<code>Q = (4, 4)</code>。我告诉你，Q 是从 G 出发，按曲线自己的乘法乘了几次得到的。G 给你，Q 也给你，<strong>那个“几次”你能倒算出来吗？</strong></p>
-          <p>能。这组数只用笔就能算，真正有意思的是中间那步。本来要拿两维坐标算，换一下表示就成了 <code>3<sup>k</sup> ≡ 11 (mod 17)</code>。下面把这一步摊开，最后再看，拿到了 k 到底能干嘛。</p>
-          <p class="paper">对照 Gessica Alecci、Simone Dutto、Nadir Murru 的 <cite lang="en">Pell hyperbolas in DLP-based cryptosystems</cite>。论文在 Pell 双曲线上做了三种 ElGamal 公钥加密，并比较了表示大小和运算时间。这里用同一种点乘法，挑一组小的参数把反方向算一遍。<a href="#ref-pell">论文 §2、§5–6</a></p>
+          <h1>Pell 圆锥曲线加密</h1>
+          <p class="meta">DOTAFS · <time datetime="2026-12-01">2026-12-01</time> · 正文约 18 分钟 · 演算另计</p>
+          <p>看物理里的碰撞图，我习惯先拖一下物体，看哪个量跟着变。圆锥曲线这里也可以这么看。先固定一个双圆锥，只转切它的平面。转到竖直，平面在上半个锥和下半个锥各切出一条线。把这个平面单独拿出来，后面做乘法的点就放在这两条线上。</p>
+          <p>加密还要再走一步，把坐标换成整数余数。到那张图上，后面选的基点连乘 16 次，正好回到单位点 (1, 0)。这个圈走了几步就是我们要藏的数。下面用一组能手算完的坐标，把画曲线、乘点、发公钥、读出一条密文这几件事接起来。</p>
         </header>
 
-        <section aria-labelledby="public-key">
-          <h2 id="public-key">公钥这俩点怎么来的</h2>
-          <p>先把坐标限制在 0 到 16。后面加、减、乘，最后都取模 17 的余数。模数写成 p，曲线的系数写成 D。这里 p 取 17，D 取 2，所以只认满足 <code>x² − 2y² ≡ 1 (mod 17)</code> 的点。比如 <code>(13, 4)</code>，代进去是 <code>169 − 32 = 137 = 8 × 17 + 1</code>，这个点算数。</p>
-          <p>接下来要规定“两个点怎么乘”。把 <code>(x₁, y₁)</code> 和 <code>(x₂, y₂)</code> 塞进下面这行，算完两个坐标各取一次模 17。符号 <code>⊙</code> 就表示这套乘法。</p>
-          <div class="formula"><code>(x₁, y₁) ⊙ (x₂, y₂) = (x₁x₂ + D y₁y₂, x₁y₂ + y₁x₂)</code></div>
-          <p>拿 G 跟自己乘一次，得到 <code>(201, 104) ≡ (5, 2)</code>，新点依然满足方程。继续用 G 乘上去，乘到第 k 次就记为 <code>G<sup>⊙k</sup></code>。从单位点 <code>(1, 0)</code> 开始数，乘一次就是 G。公开 <code>p、D、G、Q</code>，自己留着 k。别人只有 G 和 Q，要找 k，这个反问题叫<strong>离散对数</strong>。</p>
-          <figure class="map">
-            <ol aria-label="从公开点到共享值的计算顺序">
-              <li><span>手里有</span><code>G、Q</code></li>
-              <li><span>换坐标</span><code>t(G)、t(Q)</code></li>
-              <li><span>求指数</span><code>t(G)<sup>k</sup> = t(Q)</code></li>
-              <li><span>算共享值</span><code>B<sup>⊙k</sup></code></li>
-            </ol>
-            <figcaption>最后一格的 B 是通信另一方的公开点。</figcaption>
+        <section aria-labelledby="cone">
+          <h2 id="cone">双圆锥与切平面</h2>
+          <p>锥尖放在世界坐标 (0, 0, 0)，竖直方向叫 z。我这里取一个很规整的锥，在高度 z = 2 横切，圆的半径就是 2。在 z = −2 横切，半径也是 2。所以整个锥面上任意一点都满足 <code>x² + y² = z²</code>。</p>
+          <figure id="cone-figure" class="geometry">
+            <div class="stage">
+              <div class="views">
+                <div><h3>三维 · 锥面和切平面</h3><canvas id="cone-world" tabindex="0" aria-label="三维双圆锥，可拖动或按方向键转动视角" aria-describedby="cone-state" width="480" height="340"></canvas></div>
+                <div><h3>二维 · 沿着平面正面看</h3><canvas id="cone-plane" role="img" aria-label="同一条交线在切平面自身坐标系下的图像" aria-describedby="cone-state" width="480" height="340"></canvas></div>
+              </div>
+              <div class="bar"><label>切面倾角 <input id="cone-angle" type="range" min="0" max="90" value="90"><output id="cone-degrees" for="cone-angle">90°</output></label>
+                <button type="button" data-angle="0">圆</button><button type="button" data-angle="30">椭圆</button><button type="button" data-angle="45">抛物线</button><button type="button" data-angle="90">双曲线</button><button type="button" id="cone-reset">复位</button></div>
+              <p class="readout" id="cone-state" aria-live="polite">切面竖起来，上下两半锥各有一支交线。</p>
+            </div>
+            <figcaption>图 1　蓝色是切平面，黄线是切面和锥面的交线。拖三维图换观察方向，拖角度才会改变截面。两幅图都只画到锥体显示范围的边缘。</figcaption>
           </figure>
+          <h3 id="slice-examples">把图 1 停在四个角度</h3>
+          <p><b>0°，圆。</b> 点「圆」，平面躺平在 z = 1 的位置。把 z = 1 代回锥面方程，得到 x² + y² = 1。右图上横着量、竖着量，直径都是 2。左图从斜上方看会显得扁，拖动左图，这个扁的程度会变，右边的直径一直是 2。</p>
+          <p><b>30°，椭圆。</b> 平面到锥尖的垂直距离固定为 1。斜起来以后，沿倾斜方向走，一端先碰到窄的地方，另一端要走到半径更大的地方才碰上。两端都在上半锥，交线还能合起来。在平面里沿斜坡取坐标 u，横着取 v，方程整理后是 <code>(u − √3)²/4 + v²/2 = 1</code>。长半轴 2，短半轴 √2，中心也挪到了 u = √3。</p>
+          <p><b>45°，抛物线。</b> 圆锥侧面上从锥尖往外伸的直线叫母线。这个锥的母线和水平面的夹角正好 45°，把切面转到同样的角度，它就跟一条母线平行。平面坐标里的式子只剩 <code>v² = 2u</code>。比如 v 取 2 和 −2，对应的 u 都是 2。这两个点在右图开口的两边。</p>
+          <p><b>90°，双曲线。</b> 平面立在 x = −1。把这个数塞回 <code>x² + y² = z²</code>，得到 <code>z² − y² = 1</code>。y 取 0 时，z 有 +1 和 −1 两个解。y 取 √8 时，z 有 +3 和 −3 两个解。上半锥贡献正的那一支，下半锥贡献负的那一支。右图让 u 顺着 z 走，所以两支画在左右两边。</p>
+          <details class="note">
+            <summary>图 1 演算 · 切面转到 60°，沿两条母线找交点</summary>
+            <p>把视角转到正面，先只看世界坐标 y = 0 这一层。锥面在这层留下两条直线 <code>x = z</code> 和 <code>x = −z</code>。图里的平面始终满足 <code>z cos θ − x sin θ = 1</code>，把 θ 设成 60°。</p>
+            <p>沿 x = −z 这条线代入，<code>z = 1/(cos 60° + sin 60°) ≈ 0.732</code>。沿 x = z 那条线代入，<code>z = 1/(cos 60° − sin 60°) ≈ −2.732</code>。俩交点一个在锥尖上头，一个在下头。把角度慢慢拖回 45°，第二个分母越来越接近 0，下面那个交点先跑出图框。到 45° 时这条母线跟平面平行。</p>
+          </details>
+          <p>接下来沿切面换一套刻度，横坐标取 <code>X = z</code>，纵坐标取 <code>Y = y/√2</code>。刚才那个点 <code>(z, y) = (3, √8)</code> 就成了 <code>(X, Y) = (3, 2)</code>。方程也跟着变成 <code>X² − 2Y² = 1</code>。后面的小写 x、y 都用这套二维坐标。</p>
+        </section>
+
+        <section aria-labelledby="real-group">
+          <h2 id="real-group">Pell 双曲线上的点乘法</h2>
+          <p>先用实数画，点能沿着线连续地拖。固定蓝点 <code>G = (3, 2)</code>，另拿一个白点 P。把两个点合成一个新点 R，要求 R 还在这条双曲线上。最方便的算法是先把点 <code>(x, y)</code> 写成 <code>x + y√2</code>。</p>
+          <div class="formula"><code>(x₁ + y₁√2)(x₂ + y₂√2)<br>= (x₁x₂ + 2y₁y₂) + (x₁y₂ + y₁x₂)√2</code></div>
+          <p>乘完把不带根号的那部分收成新 x，把 √2 前面的系数收成新 y。这就是论文里用的点乘法，记作 <code>P ⊙ G</code>。平时算向量点积，出来的是一个标量。这里 ⊙ 的结果有两个坐标，下面图里的黄点就是它。</p>
+          <figure id="real-figure" class="geometry">
+            <div class="stage">
+              <canvas id="pell-real" tabindex="0" aria-label="实数双曲线、两个因子和乘积，可点选曲线或拖动 P" aria-describedby="real-state" width="800" height="390"></canvas>
+              <div class="bar"><label>P 的纵坐标 <input id="real-y" type="range" min="-140" max="140" value="-40"><output id="real-y-value" for="real-y">−4/7</output></label>
+                <button type="button" id="real-branch">换一支</button><button type="button" id="real-square">P = G</button><button type="button" id="real-inverse">P = G⁻¹</button><button type="button" id="real-reset">复位</button></div>
+              <p class="readout" id="real-state" aria-live="polite">G = (3, 2)，P = (9/7, −4/7)，乘积 R = (11/7, 6/7)。</p>
+            </div>
+            <figcaption>图 2　选一支曲线，上下拖白点 P。蓝线过 G 和 P，黄线过单位点 E 和乘积 R。方向键左右选分支，上下调 y。松手后视野自动装下乘积。</figcaption>
+          </figure>
+          <h3 id="parallel">拿两条平行线核对乘积</h3>
+          <p>先用图 2 复位时的数。白点 <code>P = (9/7, −4/7)</code> 代入方程，得到 <code>81/49 − 32/49 = 1</code>。蓝点 G 的两个坐标是 3 和 2。按刚才展开的式子，乘积的横坐标是 <code>27/7 − 16/7 = 11/7</code>，纵坐标是 <code>18/7 − 12/7 = 6/7</code>。黄点就在 <code>(11/7, 6/7)</code>。再检查一遍，<code>121/49 − 72/49 = 1</code>，它确实落在曲线上。</p>
+          <p>这套运算在图上也能做。先连 P 和 G，再过单位点 <code>E = (1, 0)</code> 画跟它平行的线。黄线和曲线的另一个交点就是 R。拿图里的数验斜率，蓝线是 <code>(2 + 4/7)/(3 − 9/7) = 3/2</code>，黄线是 <code>(6/7)/(11/7 − 1) = 3/2</code>。改变 P 再看，黄线也跟着转。这里的几何作图对应论文 §3 里的平行线构造。<a href="#ref-pell">作者稿</a></p>
+          <details class="note">
+            <summary>图 2 演算 · 用凸包里那行二维叉积验平行</summary>
+            <p>固定 G = (3, 2)，让 P = (x, y)。蓝线方向取 <code>a = P − G = (x − 3, y − 2)</code>。乘积是 <code>R = (3x + 4y, 2x + 3y)</code>，所以黄线方向取 <code>b = R − E = (3x + 4y − 1, 2x + 3y)</code>。只要这俩方向向量都有长度，二维叉积为零就说明它们平行。</p>
+            <div class="formula"><code>a × b = (x − 3)(2x + 3y) − (y − 2)(3x + 4y − 1)<br>　　　= 2x² − 4y² − 2<br>　　　= 2(x² − 2y² − 1) = 0</code></div>
+            <p>最后一行恰好用掉曲线方程。所以拖白点时，验出来一直是 0。走到 P = G，蓝线的两个端点重合，方向得改用切线。走到 R = E，黄线的弦也缩成零，下面这两个按钮正好能把图停在这两种情况。</p>
+          </details>
+          <p>闭合性可以一次算清楚。一个点对应的两个数 <code>x + y√2</code>、<code>x − y√2</code> 相乘正好等于 <code>x² − 2y² = 1</code>。把两组点相乘以后，新点也有这样一对数，它们的乘积等于原先两个 1 相乘。这样继续乘第三个、第四个，结果都还在这条曲线上。</p>
+          <h3 id="inverse">同一点相乘、逆元和左边那一支</h3>
+          <p><b>点「P = G」。</b> 两个输入重在 (3, 2)，蓝色割线在这里变成切线。对方程求导有 <code>2x − 4y·y′ = 0</code>，在 G 处斜率是 3/4。过 E 画同样斜率的黄线，会碰到 <code>R = (17, 12)</code>。横坐标是 <code>3×3 + 2×2×2 = 17</code>，纵坐标是 <code>3×2 + 2×3 = 12</code>。图会缩一下，因为这个点已经跑出原来那几格了。</p>
+          <p><b>点「P = G⁻¹」。</b> 白点到了 (3, −2)，跟蓝点上下对称。两个点相乘，横坐标是 <code>9 − 8 = 1</code>，纵坐标是 <code>6 − 6 = 0</code>，正好回到 E。图里蓝线是竖直的，过 E 的黄线刚好在顶点和曲线相切。一般的 <code>(x, y)</code> 都可以这样取逆元，把 y 的符号翻一下就行。</p>
+          <p><b>再点「换一支」。</b> 保持 y = −2，把 x 换成 −3。此时 <code>(−3, −2) ⊙ (3, 2) = (−17, −12)</code>。两个输入分别在左支和右支，乘积落到左支。把 <code>x + y√2</code> 也写下来就很好看，左支上的这个数是负的，右支是正的，一负一正乘完还是负的。</p>
+        </section>
+
+        <section aria-labelledby="public-key">
+          <h2 id="public-key">从实数曲线到模 17 的点</h2>
+          <p>现在把图 2 的浮点坐标收起来，只准用 0 到 16 的整数。所有加法和乘法算完都取模 17 的余数。点的条件变成 <code>x² − 2y² ≡ 1 (mod 17)</code>。举个最明显的区别，刚才在实数图里算出来的 (17, 12)，现在要写成 (0, 12)。实数图上 x = 0 的竖线从两支中间穿过去，模 17 的图上偏偏可以有这个点，因为 <code>−288 = −17×17 + 1</code>。</p>
+          <p>反过来，(13, 4) 代进实数方程，得到的是 137。它能出现在余数图里，因为 <code>137 = 8×17 + 1</code>。所以这张新图要把 <code>17 × 17</code> 个整数位置逐个代入，只留下余 1 的位置。不能沿实数双曲线采样再把坐标取整，那样会漏点。</p>
+          <h3 id="orbit">同一张余数图上的两个循环</h3>
+          <p>先沿用图 2 的点，记 <code>H = (3, 2)</code>。从 E 开始反复乘 H。第二步是 (0, 12)，第三步乘一下是 <code>(48, 36) ≡ (14, 2)</code>。第四步走到 (16, 0)，也就是 (−1, 0)。所以第八步一定回到 E。下面换一个固定的乘数 <code>G = (13, 4)</code>，用完全一样的乘法，再看一遍。</p>
+          <div class="table-wrap" tabindex="0" role="region" aria-label="两个基点在模 17 下的幂"><table>
+            <thead><tr><th>乘了几次</th><th>每次乘 H = (3, 2)</th><th>每次乘 G = (13, 4)</th></tr></thead>
+            <tbody><tr><td>0</td><td>(1, 0)</td><td>(1, 0)</td></tr><tr><td>1</td><td>(3, 2)</td><td>(13, 4)</td></tr>
+            <tr><td>2</td><td>(0, 12)</td><td>(14, 2)</td></tr><tr><td>4</td><td>(16, 0)</td><td>(0, 5)</td></tr>
+            <tr><td>8</td><td>(1, 0)，回到 E</td><td>(16, 0)</td></tr><tr><td>16</td><td>已经走了两圈</td><td>(1, 0)，回到 E</td></tr></tbody></table></div>
+          <p>右列第二步可以直接核。<code>G ⊙ G = (169 + 32, 52 + 52) = (201, 104)</code>，两个坐标分别减 <code>11×17</code> 和 <code>6×17</code>，得到 <code>(14, 2)</code>。再平方得到第四步 <code>(204, 56) ≡ (0, 5)</code>。第四步再平方才走到 (16, 0)。同一条曲线上 H 的阶是 8，G 的阶是 16。阶就是从 E 出发，第一次绕回来需要乘的次数。</p>
+          <h3>正向算第七步</h3>
+          <p>用 G 作基点，我选个整数 k 作私钥，公开 <code>Q = G<sup>⊙k</sup></code>。算公钥时没必要一次次从头乘。比如 7 可以拆成 4 + 2 + 1，刚才表里已经有第 4、第 2、第 1 步，把这三个点乘起来就能拿到 Q。</p>
+          <div class="formula"><code>G⁴ ⊙ G² = (0, 5) ⊙ (14, 2) ≡ (3, 2)<br>G⁶ ⊙ G = (3, 2) ⊙ (13, 4) = (55, 38) ≡ (4, 4)</code></div>
+          <p>现在别人手上有 <code>p = 17、D = 2、G = (13, 4)、Q = (4, 4)</code>。最后那个 7 我留着。从 Q 倒回乘了几步，这个反问题叫离散对数。</p>
         </section>
 
         <section aria-labelledby="reduction">
-          <h2 id="reduction">把两个坐标收成一个数</h2>
-          <p>这块跟算 GJK 时换到差集里有点像。原来的俩形状原封不动，换个表示，原点离差集多远就成了问题本身。这里也先看一眼式子能怎么拆。</p>
-          <p>模 17 下，<code>6² = 36 ≡ 2</code>。所以方程左边可以拆成 <code>(x + 6y)(x − 6y) ≡ 1</code>。记 <code>t = x + 6y</code>，另一个括号就是 <code>t<sup>−1</sup></code>，也就是乘 t 能回到 1 的那个余数。知道 t，俩括号就都知道了。加起来是 <code>2x</code>，减一下是 <code>12y</code>，坐标也能原样找回来。</p>
-          <p>现在把 <code>(x₁ + 6y₁)(x₂ + 6y₂)</code> 展开，把 <code>36 ≡ 2</code> 代进去。你会看到常数部分刚好是点乘法的新 x，剩下那坨刚好是 <code>6 × 新 y</code>。所以<strong>左边乘点，右边就乘余数</strong>。重复 k 次以后，关系变成这样。</p>
-          <div class="formula"><code>t(P ⊙ R) = t(P) × t(R)<br>t(G<sup>⊙k</sup>) = t(G)<sup>k</sup></code></div>
-          <p>把开头那俩点代入。<code>t(G) = 13 + 6 × 4 = 37 ≡ 3</code>，<code>t(Q) = 4 + 6 × 4 = 28 ≡ 11</code>。现在只看右边，就问 3 的几次方余 11。</p>
-
+          <h2 id="reduction">把公开点换成模幂</h2>
+          <p>实数图里我们把 (x, y) 写成了 x + y√2。到了模 17 的格子里也能这么干，而且这里有个巧的地方，<code>6×6 = 36 ≡ 2</code>。原来的 √2 现在可以用余数 6 来顶。把每个点标成一个余数 <code>t = x + 6y</code>。因为 <code>(x + 6y)(x − 6y) ≡ 1</code>，知道 t 就知道另一个括号是它的乘法逆元。</p>
+          <p>拿刚算过的 G² 验一次。G 的标号是 <code>13 + 6×4 = 37 ≡ 3</code>。点 (14, 2) 的标号是 <code>14 + 6×2 = 26 ≡ 9</code>。算点用的是 ⊙，换到标号里就是 3×3。再算一次平方，点到了 (0, 5)，标号变成 <code>30 ≡ 13</code>，和 <code>9×9 ≡ 13</code> 对上了。</p>
+          <p>一般情况就把 <code>(x₁ + 6y₁)(x₂ + 6y₂)</code> 展开，36 换成 2，常数部分和 6 的系数正好是乘积点的两个坐标。于是 <code>t(G<sup>⊙k</sup>) ≡ t(G)<sup>k</sup></code>。公钥 Q 的标号是 <code>4 + 6×4 ≡ 11</code>。倒推指数这一步，现在可以直接拿 <code>3<sup>k</sup> ≡ 11</code> 来算。</p>
           <figure id="demo">
             <div class="stage" id="conic-demo" hidden>
               <div class="demo-panels">
                 <div class="plot-panel">
-                  <h3>左边 · 曲线上的点</h3>
+                  <h3>模 17 的曲线点</h3>
                   <canvas id="conic-plot" width="338" height="306" role="img" aria-label="模 17 下的 Pell 圆锥曲线点阵"></canvas>
                   <div class="point-legend" id="conic-points"></div>
                 </div>
                 <div class="number-panel">
-                  <h3>右边 · 同一批点换成余数</h3>
+                  <h3>同一批点的余数</h3>
                   <p class="step-title" id="conic-step-title"></p>
                   <p class="demo-equation" id="conic-equation"></p>
                   <ol class="powers" id="conic-powers" aria-label="3 的各次幂在模 17 下的余数" hidden></ol>
@@ -106,15 +176,18 @@
               <div class="readout" id="conic-readout" aria-live="polite" aria-atomic="true"></div>
               <span class="sr-only" id="conic-slider-note">按横坐标排列的公开点。换点后从第一步开始。</span>
             </div>
-            <noscript><p>手算图 1：从 1 开始反复乘 3 并取模 17，得到 1、3、9、10、13、5、15、11。余数 11 对应指数 7。</p></noscript>
-            <figcaption>图 1 · 先点「下一步」换到右边的表示，再看哪一格撞上 Q。也可以拖「换个 Q」，换一组数从头算。</figcaption>
+            <noscript><p>图 3 手算。从 1 开始反复乘 3 并取模 17，得到 1、3、9、10、13、5、15、11。余数 11 对应指数 7。</p></noscript>
+            <figcaption>图 3　先点「下一步」换到右边的表示，再看哪一格撞上 Q。也可以拖「换个 Q」，换一组数从头算。</figcaption>
           </figure>
+          <h3>把余数 11 还原成 (4, 4)</h3>
+          <p>换表示的时候坐标是能找回来的。拿 t = 11 来算，<code>11×14 = 154 ≡ 1</code>，所以另一半 x − 6y 的余数是 14。两式相加是 <code>2x ≡ 11 + 14 ≡ 8</code>，于是 x = 4。两式相减是 <code>12y ≡ 11 − 14 ≡ 14</code>。12 在模 17 下的逆元是 10，因为 <code>12×10 = 120 ≡ 1</code>。得到 <code>y ≡ 14×10 ≡ 4</code>，正好是原来的公开点。</p>
+          <p>这样就看得出两步的开销差在哪。把点换成 t，以及把 t 换回点，两边都有直接代数式。知道 t = 11 以后，还得找到 3 的多少次幂余 11。只有这一步依赖离散对数的难度。</p>
           <p>默认那组数乘到第 7 次，余数正好是 11，所以 <code>k ≡ 7 (mod 16)</code>。3 在模 17 下走满 16 个非零余数才回到 1，这个循环长度叫<strong>阶</strong>。因此 7、23、39 都能算回同一个 Q。如果私钥取值在 1 到 15，答案就是 7。</p>
         </section>
 
         <section aria-labelledby="large">
-          <h2 id="large">参数真的很大怎么破</h2>
-          <p>图里的表只有 16 格，手填都行。换成大参数，继续按格子乘可就划不来了。这时要看两件事，一是 D 在模 p 下能不能开平方，二是 G 的阶有多大、能拆成哪些因子。下面 p 是奇素数，D 是非零余数。</p>
+          <h2 id="large">群阶与实际求解成本</h2>
+          <p>图 3 里的表只有 16 格，手填都行。换成大参数，继续按格子乘可就划不来了。这时要看两件事，一是 D 在模 p 下能不能开平方，二是 G 的阶有多大、能拆成哪些因子。下面 p 是奇素数，D 是非零余数。</p>
           <div class="table-wrap" role="region" aria-label="两种取值下的离散对数" tabindex="0">
             <table>
               <thead><tr><th scope="col">D 是怎么选的</th><th scope="col">把点换到哪儿算</th><th scope="col">满足方程的坐标点数</th></tr></thead>
@@ -125,17 +198,31 @@
             </table>
           </div>
           <details class="note">
-            <summary>为什么加了一个 r，点数是 p + 1？</summary>
+            <summary>扩域里面的 p + 1 个点</summary>
             <p>扩域里的 r 满足 <code>r<sup>p</sup> = −r</code>，所以 <code>(x + ry)<sup>p</sup> = x − ry</code>。把这俩相乘就得到 <code>t<sup>p+1</sup> = 1</code>。扩域有 <code>p² − 1 = (p − 1)(p + 1)</code> 个非零元素，其中刚好有 p + 1 个满足这个式子。</p>
           </details>
+          <h3>D 换成 3 后的 18 个位置</h3>
+          <p>模 17 下把 0 到 8 分别平方，余数是 <code>0、1、4、9、16、8、2、15、13</code>。剩下的数只是把前面那些数取负再平方，所以这份表已经全了。2 找得到，3 找不到。图 3 那个直接代 6 的写法到这里要改，把 r 当成一个符号保留下来，运算时遇到 r² 就换成 3。</p>
+          <p>举个点 <code>J = (2, 1)</code>，代进去正好是 <code>4 − 3 = 1</code>。它在扩域里写成 2 + r，一次平方是 <code>4 + 4r + r² = 7 + 4r</code>，所以 J² = (7, 4)。这个算式只需要两个模 17 的系数。继续平方和相乘，J⁶ = (8, 15)，J⁹ = (16, 0)，J¹⁸ 回到 (1, 0)。18 的所有真因子都整除 6 或 9，前面那两步都还没回来，所以 J 的阶就是 18。</p>
           <p>再看阶。还是模 17，把 D 换成 3。如果 G 能走满这 18 个点，Pohlig–Hellman 就能把求指数拆成 <code>k mod 2</code> 和 <code>k mod 9</code>。假如算出来 k 是奇数，除以 9 余 7，那 0 到 17 里符合第二项的只有 7 和 16，挑奇数就是 7。阶里最大的素因子很小时，这条路就省很多。<a href="#ref-ph">原论文</a></p>
+          <h3>群阶之外，域的大小也要算进去</h3>
           <p>如果选了大的素数阶，还是能先把点送进有限域。有限域里的指标演算（包括数域筛）会利用很多元素之间的乘法关系。比如已知 <code>u·v = w</code>，取离散对数就变成 <code>log u + log v ≡ log w</code>，这里按群阶取模。攒够关系，能用线性代数一起求一批对数，再把目标跟这批对数接上。这就是大参数下要防的那类算法，实际能不能算完要看域的大小、参数和计算成本。<a href="#ref-nfs">有限域数域筛论文</a></p>
           <p>对照论文 §5 用的是 D 没有平方根的那一行，§6.1 也明确把它的安全性放到扩域的离散对数上估算。论文的实验测了方案的运算时间和数据大小。我们这张图只做一件事，逐项核对模 17 下的点和余数。大参数的求解成本得按所用的域和真实群阶重新估。<a href="#ref-pell">论文 §5–6</a></p>
         </section>
 
         <section aria-labelledby="impact">
-          <h2 id="impact">破了，能拿到什么</h2>
-          <p>接着用图 1。对方的公开点 B 是 <code>(6, 14)</code>，换成余数是 <code>t(B) = 5</code>。只要知道这次的 k 是 7，就能算出 <code>5<sup>7</sup> ≡ 10 (mod 17)</code>，换回曲线是 <code>(11, 14)</code>。通信双方原本要拿这个共享值去派生会话密钥，现在旁边的人只有公开点也能算到了。</p>
+          <h2 id="impact">共享点、密文与签名</h2>
+          <h3>双方各算一遍</h3>
+          <p>A 手里的私钥是 7，对外发 Q = (4, 4)。B 手里挑了 5，对外发 B = (6, 14)。现在 A 收到 B 的点，把它按自己的指数乘 7 次。B 收到 A 的点，把它按自己的指数乘 5 次。两边最终都是 G 的第 35 次幂。G 的阶是 16，走完两圈剩下 3 步，到达 (11, 14)。</p>
+          <p>还可以拿图 3 的余数来核。B 的公开值是 <code>6 + 6×14 ≡ 5</code>。A 这边算 <code>5⁷ ≡ 10</code>，B 那边算 <code>11⁵ ≡ 10</code>，两人的结果相同。如果旁边的人从 Q 倒出了 7，他手里照样有 B 发出来的 5，这条算式他也能做。实际的密钥交换会把这个共享值送进密钥派生函数，结合协议规定的其他输入生成会话密钥。</p>
+          <h3>拿一个点当消息，把密文算完</h3>
+          <p>再换成 ElGamal。为了能手算，这次就发一个已经落在曲线上的消息点 <code>M = (3, 2)</code>。接收方长期公钥还是刚才的 Q，发送方这一次临时选 r = 5。密文要给对方两个点。第一个点 <code>C₁ = G⁵ = (6, 14)</code>，第二个点把 M 跟共享点 <code>S = Q⁵ = (11, 14)</code> 乘在一起。</p>
+          <div class="formula"><code>C₂ = M ⊙ S = (3×11 + 2×2×14, 3×14 + 2×11)<br>　 = (89, 64) ≡ (4, 13)</code></div>
+          <p>接收方只收到 <code>C₁ = (6, 14)</code> 和 <code>C₂ = (4, 13)</code>。他用自己的 7 对 C₁ 做点乘幂，得到 S。跟图 2 一样，把 S 的纵坐标翻过来就是逆元，<code>S⁻¹ = (11, −14) ≡ (11, 3)</code>。最后乘回去，<code>(4, 13) ⊙ (11, 3) = (122, 155) ≡ (3, 2)</code>，原来发的那个点回来了。</p>
+          <p>这里「攻破」有个很具体的结果。只要有人存过这对密文，后来又恢复了接收方的长期私钥 7，他就能重做上一段的运算。换一个临时 r 会改变密文里的两个点，但发给同一把长期公钥的密文仍然都能用这把私钥解。</p>
+          <h3 id="recordings">一段旧流量和一个更新包</h3>
+          <p>比如两天各建了一次连接，每次握手都重新挑临时指数。只泄漏周一那次的临时指数，别人能重算周一的共享点，周二用的是另外一对点。如果问题出在这一整组公开参数上，别人手里又存着两天的握手，他就可以分别去解两次离散对数。前向保密能抵挡长期认证密钥事后泄漏，保护程度还取决于临时密钥交换本身。<a href="#ref-tls">RFC 8446 附录 E.1</a></p>
+          <p>再拿游戏更新包来比。客户端拿内置的公钥验签，文件哪怕谁都能下载，能发出客户端认可的更新是另一项权限。如果这把签名私钥也能从公开点还原，有人就能给自己改过的包重新签名。要让玩家实际收到这个包，还得有分发它的途径。光恢复一条连接的共享点，只够处理那条连接里的数据。</p>
           <div class="table-wrap" role="region" aria-label="私钥恢复后的影响" tabindex="0">
             <table>
               <thead><tr><th scope="col">k 用在哪儿</th><th scope="col">拿到它以后</th></tr></thead>
@@ -146,11 +233,11 @@
               </tbody>
             </table>
           </div>
-          <p>还有一种破法，算法直接给你双方的共享值。这种情况下，k 可以跳过去，会话的保密性一样会丢。所以问“破了有什么影响”，先问它能算出的是<strong>一场会话的共享值，还是某把长期私钥</strong>。<a href="#ref-tls">对照 TLS 1.3 的密钥交换和前向保密定义</a></p>
+          <p>还有一种破法，算法直接给你双方的共享值。这种情况下，k 可以跳过去，会话的保密性一样会丢。所以看影响范围，得看恢复的是<strong>哪一场会话的共享值，或者哪一把长期私钥</strong>。<a href="#ref-tls">对照 TLS 1.3 的密钥交换和前向保密定义</a></p>
         </section>
 
         <section aria-labelledby="ecc">
-          <h2 id="ecc">跟椭圆曲线是一个事吗</h2>
+          <h2 id="ecc">Pell 曲线与椭圆曲线 ECC</h2>
           <p>椭圆也是圆锥曲线，这个名字很容易串。密码学里的<strong>椭圆曲线 ECC</strong>是另一种东西。拿 X25519 用的 Curve25519 来看，方程右边有三次项，点也是按它自己的法则加。上面这一招用的是二次方程能拆出 <code>(x + ry)(x − ry) = 1</code>，得先有这个式子，才能原样搬到乘法里。<a href="#ref-x25519">RFC 7748 §4.1</a></p>
           <div class="table-wrap" role="region" aria-label="有限域、Pell 圆锥曲线和椭圆曲线对照" tabindex="0">
             <table>
@@ -162,9 +249,9 @@
               </tbody>
             </table>
           </div>
-          <p>实际排查时我会先看握手里协商的是哪一个群，或者签名用的是哪套算法，再看是哪一步用到了这把钥匙。比如 X25519 要单独看它自己的离散对数难度。如果哪天 X25519 的临时公钥真能被高效倒推，受影响的才是依赖这些临时钥匙的会话；签名也一样，要看被破的是哪条曲线上的签名钥匙。</p>
+          <p>实际排查时我会先看握手里协商的是哪一个群，或者签名用的是哪套算法，再看是哪一步用到了这把钥匙。比如 X25519 要单独看它自己的离散对数难度。如果哪天 X25519 的临时公钥真能被高效倒推，受影响的才是依赖这些临时钥匙的会话。签名也一样，要看被破的是哪条曲线上的签名钥匙。</p>
           <details class="note">
-            <summary>拿图 1 自测一下，为什么把 7 改成 23，Q 还在原地？</summary>
+            <summary>自测 · 私钥取 7 和 23 得到同一个 Q</summary>
             <p>23 比 7 多了 16。<code>3<sup>16</sup> ≡ 1</code>，多乘这一圈就相当于乘 1。余数没变，反换回去的两个坐标也一样。</p>
           </details>
         </section>
@@ -172,7 +259,8 @@
         <section aria-labelledby="sources">
           <h2 id="sources">出处</h2>
           <ol class="references">
-            <li id="ref-pell">Alecci、Dutto、Murru，<cite lang="en">Pell hyperbolas in DLP-based cryptosystems</cite>，<i lang="en">Finite Fields and Their Applications</i> 84，2022。图 1 由本文的模 17 算例生成。<a href="https://iris.unitn.it/handle/11572/364636">期刊与作者稿</a></li>
+            <li>图 1 按锥面和平面的交线绘制。四种截面的几何定义见 OpenStax，<cite>Calculus Volume 3</cite> §1.5。<a href="https://openstax.org/books/calculus-volume-3/pages/1-5-conic-sections">教材</a></li>
+            <li id="ref-pell">Alecci、Dutto、Murru，<cite lang="en">Pell hyperbolas in DLP-based cryptosystems</cite>，<i lang="en">Finite Fields and Their Applications</i> 84，2022。图 2、图 3 按点乘法和本文算例绘制。<a href="https://iris.unitn.it/handle/11572/364636">期刊与作者稿</a></li>
             <li id="ref-ph">Pohlig、Hellman，1978。群阶分解与离散对数。<a href="https://ee.stanford.edu/~hellman/publications/28.pdf">原论文</a></li>
             <li id="ref-nfs">Gordon，1993，素域上的数域筛。Barbulescu、Gaudry、Guillevic、Morain，2014，扩域中的数域筛改进。<a href="https://www.dmgordon.org/papers/log.pdf">素域论文</a> · <a href="https://arxiv.org/abs/1408.0718">扩域论文</a></li>
             <li id="ref-tls">IETF RFC 8446，TLS 1.3。看 §7.1 的密钥派生和附录 E.1 的前向保密。<a href="https://www.rfc-editor.org/rfc/rfc8446.html#appendix-E.1">协议标准</a></li>

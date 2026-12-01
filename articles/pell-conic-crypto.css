@@ -68,8 +68,7 @@ a { color: var(--accent); text-underline-offset: .2em; }
 
 .layout {
   display: grid;
-  grid-template-columns: 226px minmax(0, 1fr);
-  max-width: 1120px;
+  grid-template-columns: clamp(205px, 16vw, 266px) minmax(0, 1fr);
   min-height: calc(100vh - var(--top-height));
   margin-inline: auto;
 }
@@ -105,7 +104,10 @@ main {
   background: var(--reading);
 }
 
-article { max-width: 760px; margin-inline: auto; }
+article { max-width: 72em; }
+figure, .formula { max-width: 1100px; }
+.toc .sub { padding-left: 30px; font-size: 13px; }
+section > h3 { margin: 24px 0 8px; font-size: 17px; }
 section + section, .intro + section { margin-top: 38px; }
 h1, h2, h3 { color: var(--heading); font-weight: 500; }
 h1 { margin: 6px 0 12px; font-size: clamp(28px, 3vw, 35px); line-height: 1.35; }
@@ -115,8 +117,7 @@ p { margin: 10px 0; }
 strong { color: var(--heading); font-weight: 600; }
 .meta, figcaption { color: var(--muted); font: 12px/1.7 var(--mono); }
 .meta { margin: 0; }
-.paper { color: var(--muted); font-size: 14px; }
-.paper a, section p > a:last-child, .references a { margin-inline-start: .35em; }
+section p > a:last-child, .references a { margin-inline-start: .35em; }
 
 code {
   padding: 1px 4px;
@@ -136,21 +137,6 @@ code {
 .formula code { padding: 0; background: none; }
 figure { margin: 16px 0 20px; }
 figcaption { margin-top: 7px; }
-
-.map ol {
-  display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  margin: 0;
-  padding: 0;
-  list-style: none;
-  background: var(--rail);
-  border: 1px solid var(--line);
-}
-
-.map li { padding: 9px 12px; }
-.map li + li { border-left: 1px solid var(--line); }
-.map span { display: block; color: var(--muted); font-size: 13px; }
-.map code { padding: 0; background: none; }
 
 .stage { border: 1px solid var(--line); background: var(--rail); }
 .demo-panels { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
@@ -202,6 +188,7 @@ figcaption { margin-top: 7px; }
 .bar label { min-height: 44px; }
 .bar input { width: clamp(100px, 20vw, 154px); accent-color: var(--accent); }
 .bar button {
+  touch-action: manipulation;
   min-height: 44px;
   padding: 4px 10px;
   color: var(--heading);
@@ -242,6 +229,27 @@ th small { color: var(--muted); font-size: .85em; }
 .references { padding-left: 1.35em; color: var(--muted); font-size: 14px; }
 .references li + li { margin-top: 6px; }
 
+/* Both views use an equal unit scale on their horizontal and vertical axes. */
+.geometry .views { display: grid; grid-template-columns: repeat(2, minmax(0,1fr)); }
+.geometry .views > div + div { border-left: 1px solid var(--line); }
+.geometry h3 { margin: 0; padding: 10px 14px 0; }
+.geometry canvas { display: block; width: 100%; height: clamp(240px, 26vw, 355px); }
+.geometry #pell-real { height: clamp(280px, 30vw, 405px); }
+.geometry canvas[tabindex] { touch-action: none; cursor: grab; }
+.geometry canvas[tabindex]:active { cursor: grabbing; }
+.geometry canvas:focus-visible { outline-offset: -3px; }
+.geometry .readout { margin: 0; min-height: 0; }
+.geometry button[aria-pressed="true"] { border-color: var(--accent); color: var(--heading); }
+.geometry output { min-width: 3.5em; font: 13px var(--mono); }
+@media (max-width: 650px) {
+  .geometry .views { grid-template-columns: 1fr; }
+  .geometry .views > div + div { border-left: 0; border-top: 1px solid var(--line); }
+  .geometry .views canvas { height: 215px; }
+  .geometry .stage { display: flex; flex-direction: column; }
+  .geometry .bar { order: -1; border-top: 0; border-bottom: 1px solid var(--line); gap: 4px 7px; }
+  .geometry .bar label { flex-basis: 100%; }
+}
+
 @media (max-width: 799px) {
   .layout { display: block; }
   .rail { display: none; }
@@ -260,9 +268,6 @@ th small { color: var(--muted); font-size: .85em; }
   .number-panel { grid-row: 3; border-top: 1px solid var(--line); border-left: 0; min-height: 128px; }
   .readout { grid-row: 4; }
   .step-title { margin-top: 6px; }
-  .map ol { grid-template-columns: repeat(2, minmax(0, 1fr)); }
-  .map li:nth-child(3) { border-left: 0; }
-  .map li:nth-child(n+3) { border-top: 1px solid var(--line); }
 }
 
 @media (prefers-reduced-motion: no-preference) {
