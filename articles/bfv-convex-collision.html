@@ -40,6 +40,7 @@
                 <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
+                <a class="level-4" href="#chaos-gpu">Chaos 交给 GPU 的几件事</a>
             </details>             
             <nav class="toc" aria-label="目录">
                 <a class="level-2" href="#q">第一部分　凸包碰撞算法的区别</a>
@@ -78,12 +79,12 @@
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
                 <a class="level-4" href="#havok-jobs">Havok 调用树与任务队列</a>
                 <a class="level-4" href="#chaos-jobs">Chaos CPU 与岛组</a>
-                <a class="level-4" href="#chaos-gpu">Chaos 的 GPU 路径</a>
+                <a class="level-4" href="#chaos-gpu">Chaos 交给 GPU 的几件事</a>
             </nav>             
             <main>
                 <article>
                     <h1>Chaos, PhysicX, Havok 区别</h1>
-                    <div class="date">DOTAFS &middot; 2026-11-24 &middot; 2026-11-27 更新 &middot; 正文约 40 分钟 &middot; 练习另计</div>                     
+                    <div class="date">DOTAFS &middot; 2026-11-24 &middot; 2026-12-01 更新 &middot; 正文约 45 分钟 &middot; 练习另计</div>
                     <p>一直都很好奇为啥chaos, havok, physicX性能会有这么大区别,感觉仔细看了看各个引擎无论是cry，寒霜，ue其实底层算法都是SAT，GJK，GSK这些，但比较牛逼的物理表现: 战地，小机器人，合金装备，都是havok做的，反观physicX或者chaos没见过做得特别好的游戏，这是为啥。甚至都是cpu先走AABB或者各种大加速，然后小加速比如boxboxSAT等，然后精确GJK等，为啥性能和效果会有如此之大的区别呢，认真总结一下解决一下我的困惑。<br></p> 
                     <h2 id="q">第一部分　通用凸包碰撞算法：SAT、GJK、GSK、EPA 的区别</h2> 
                     <p>两个凸包，窄相要回答三件事：</p> 
@@ -1685,11 +1686,11 @@ SDK 世界内多线程步进
                             <p><b>答案：</b>两色共 7 个时间单位，逐项执行共 9 个。这是假设已经启用分色的排程算例。</p>
                         </details>                         
                     </section>                     
-                    <h4 id="chaos-gpu">Chaos 的哪一步在 CPU 上？GPU 又算什么？</h4> 
-                    <p>沿用文末那对边长 2 cm 的正方形。A 的左下角在 (0,0)，B 的左下角在 (1.5,1)。固定 A，B 向右移 0.5 cm 就刚好贴住。这个几何答案在纸上已经能算出来。放进引擎，还要追一层：<strong>哪段代码生成接触，又是哪段代码写回刚体的速度和位姿？</strong></p> 
+                    <h4 id="chaos-gpu">Chaos 交给 GPU 的几件事</h4>
+                    <p>拿一堵倒下来的墙举例。半块砖砸在另一块上面，旁边还有一堆跟着飞的灰。画面里都在动，可砖得知道底下那块能不能托住自己，灰可能只想知道自己离砖面还有多远。我翻的是本机 UE 5.8.2 的 Release 源码（CL 56702186），先从砖落地的那一帧看起。</p>
                     <div class="table-wrap">
                         <table> 
-                            <caption>同一帧里，物理线程、GPU 场查询和刚体计算着色器各自交付什么</caption>                             
+                            <caption>从砖块、尘粒到软体表面，一帧里各段代码交付什么</caption>
                             <thead>
                                 <tr>
                                     <th scope="col">代码路径</th>
@@ -1709,6 +1710,16 @@ SDK 世界内多线程步进
                                     <td>这种取样可以在 GPU 上运行。它的输出是场值；两方块之间的接触仍由各自的刚体后端处理。</td>
                                 </tr>                                 
                                 <tr>
+                                    <th scope="row">ChaosNiagara 碎块查询</th>
+                                    <td>输入一个世界坐标，返回碎块编号、离盒面的距离、最近点和该点的速度。</td>
+                                    <td>GPU 粒子脚本读取碎块的盒子和变换。</td>
+                                </tr>
+                                <tr>
+                                    <th scope="row">Chaos Flesh 表面变形</th>
+                                    <td>输入模拟网格节点的位置和绑定权重，输出可见表面顶点的位置。</td>
+                                    <td>Deformer Graph 在 GPU 上给表面顶点求值。</td>
+                                </tr>
+                                <tr>
                                     <th scope="row">本项目的 BFVGpuSim</th>
                                     <td>提交候选凸包对，生成接触，运行约束迭代，再从 GPU 回读位姿和事件。</td>
                                     <td>CPU 通过 UE 渲染依赖图（RDG）提交计算任务，GPU 执行项目自己的计算着色器。</td>
@@ -1716,19 +1727,32 @@ SDK 世界内多线程步进
                             </tbody>
                         </table>
                     </div>                     
-                    <p>看 Chaos 的 <code>PBDRigidsEvolutionGBF.cpp</code>，一个物理步里先调用 <code>RunBroadPhase</code>、<code>RunNarrowPhase</code>，再交给 <code>IslandGroupManager.Solve</code>。跟进 <code>IslandGroupManager.cpp</code>，能看到工作由 <code>PhysicsParallelFor</code> 或 <code>UE::Tasks::Launch</code> 分发。这里开并行，是让多个 CPU 任务分担约束。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandGroupManager?application_version=5.8">Epic 的岛组求解 API</a></p> 
-                    <p>对于本文追踪的 UE 5.8 世界刚体求解，没有找到把这两块的通用碰撞与约束迭代直接切到 GPU 的入口。另一个能确认的 GPU 用例是 Chaos Flesh 的轮胎演示：它把轮胎表面采样结果写入纹理，GPU 用这些数据移动可见轮胎的网格顶点。这个 pass 写的是渲染顶点；要判断是否把默认世界刚体移到 GPU，还得找到写刚体位姿与速度的求解 pass。<a href="https://dev.epicgames.com/documentation/unreal-engine/chaos-flesh-quickstart?application_version=5.8">Epic 的轮胎形变示例</a></p> 
+                    <p>先看这两块砖。<code>PBDRigidsEvolutionGBF.cpp</code> 里先积分，再跑 <code>RunBroadPhase</code> 和 <code>RunNarrowPhase</code>。宽相挑出可能碰到的形状对，窄相给出接触。举个跟第一部分接得上的例子，<code>ConstructBoxBoxOneShotManifold</code> 把两个盒子交给凸体对的代码，其中一条路径用带上一步缓存的 GJK 求接触，深度穿透时可以进 EPA。接下来 <code>IslandGroupManager.Solve</code> 才开始解约束。两块活动砖压在一起，改一块的速度会影响另一块。相互独立的几堆砖就可以分给不同 CPU 任务。到 <code>IslandGroupManager.cpp</code> 能看到位置和速度约束，也能看到派发这些工作的 <code>PhysicsParallelFor</code> 和 <code>UE::Tasks::Launch</code>。日常给方块勾上 Simulate Physics，走的是这条 CPU 刚体路径。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandGroupManager?application_version=5.8">Epic 的岛组求解 API</a></p>
+                    <h5 id="chaos-gpu-pieces">灰尘贴着碎砖飞</h5>
+                    <p>同一堵墙，换成一颗 Niagara 的 GPU 尘粒。它可以调 <code>GetClosestPointNoNormal</code>。名字里只说了「最近点」，翻进 <code>NiagaraDataInterfaceGeometryCollection.cpp</code> 才看清传了什么。CPU 给每块碎片准备一个局部包围盒，又把上一帧和这一帧的变换、逆变换分开存进 buffer。三角形顶点没传给这个函数。一块缺了角的砖，盒子仍然是完整的，所以灰尘有可能在缺角的位置就碰到它的代理表面。</p>
+                    <p>GPU 先拿粒子的位置查整个集合的包围盒，落在外面就直接返回。进了这个范围，<code>NiagaraDataInterfaceGeometryCollection.ush</code> 里有个很朴素的循环，从第 0 块走到 <code>NumPieces</code> 前一块。每次把粒子换到当前砖块的盒子坐标系，再算点到盒面的带符号距离，最后取距离值最小的那块。这里一个点查一串盒子，既用不着枚举 SAT 分离轴，也用不着给两个凸包找 GJK 支撑点。</p>
+                    <p>拿个没有缩放的盒子，中心在原点，三个方向从中心到面的距离都是 1 cm。粒子在 (1.3, 1.4, 0)，最近点是盒子棱上的 (1, 1, 0)。x 超出 0.3，y 超出 0.4，斜着量就是 0.5 cm。换到 (0.8, 0, 0)，粒子已经进盒，离右边的面还有 0.2 cm，函数给 −0.2。两种情况用同一个式子就能算。</p>
+                    <pre><code>q = abs(粒子在盒子坐标系里的位置) − 盒子半尺寸
+带符号距离 = length(max(q, 0)) + min(max(q.x, q.y, q.z), 0)</code></pre>
+                    <p>选中碎块以后，shader 把同一个局部最近点分别变回上一帧和这一帧的世界坐标，两者相减再除以帧间隔，就是那块砖在接触位置的速度。灰尘脚本可以据此决定怎么飘。这次查询读完就返回，两块砖各自的速度都没被它改动。这里还能把开销数出来，假设有 1,000 颗灰各查一次，全都进了集合范围，里面有 200 块砖，那就是 20 万次盒子测试。GPU 能同时查很多颗灰，每颗灰里面那个逐块循环还在。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosNiagara">Epic 的 ChaosNiagara 接口</a></p>
+                    <h5 id="chaos-gpu-field">爆风的分层网格</h5>
+                    <p>如果灰尘只想跟着爆风走，连砖的编号都用不上。把力场配成 World Field，Niagara 就能按世界坐标采样。开了 clipmap 而且它可用时，GPU 先给一层层立方网格填数。每层格子数相同，靠中心那层覆盖的地方小，格子也细，外层同样多的格子摊到更大范围。CPU 算出各个场目标、各层待更新的格子范围和累计数量。<code>BuildPhysicsFieldClipmapCS</code> 按每组 64 个线程派发，用线程编号找出目标、层和格子，到这个格子的世界位置算一次场，把值写进 buffer。向量的 x、y、z 三个分量分段存。</p>
+                    <p>到了尘粒这头，<code>PhysicsFieldShared.ush</code> 先按位置选层，然后读周围八个格点，沿 x 把八个值插成四个，沿 y 合成两个，最后沿 z 得到一个场值。比如向上推的分量，下边四个点都是 0，上边四个点都是 8，尘粒从下往上走了四分之一，读到的就是 2。这条路把构建网格的开销摊给很多次查询，格子比爆风范围还粗的话，细节也容易被抹平。看 <code>NiagaraDataInterfacePhysicsField.ush</code> 还能看到另一条分支，关闭 clipmap 采样或缓存不可用时，直接拿场节点的参数在粒子位置求值。<a href="https://dev.epicgames.com/community/learning/tutorials/Y5p7/unreal-engine-world-physics-fields">Epic 的 World Physics Fields 教程</a></p>
+                    <h5 id="chaos-gpu-flesh">四个模拟点带着一层表皮动</h5>
+                    <p>Chaos Flesh 又是另一笔账。里面用粗一些的四面体网格做模拟，外面可见的表皮可以细得多。<code>ChaosFleshDeformerBufferManager.cpp</code> 会把绑定用到的模拟点位置更新到 GPU。对一个绑定在四面体里的表面顶点，<code>DIFleshDeformer.ush</code> 的 <code>GetEmbeddedPos</code> 查出四个节点编号，读出四个重心权重，把四个当前位置加权相加，最后加上绑定偏移。很多表面顶点可以各算各的。</p>
+                    <p>比如一个顶点刚好绑在四面体中心，四个权重都是 ¼，绑定偏移为零。三个节点不动，只把剩下那个往上挪 4 cm，表皮这个点就往上走 1 cm。至于里面那一个节点为什么挪了 4 cm，得回到模拟器看材料约束。比如 <code>ChaosDeformableSolver.cpp</code> 里就有启用后施加四面体 XPBD 约束的分支。上面这段 GPU 代码拿到的是节点已经移动后的位置。<a href="https://dev.epicgames.com/documentation/unreal-engine/chaos-flesh-overview?lang=en-US">Epic 的 Chaos Flesh 模拟与表面变形说明</a></p>
+                    <h5 id="chaos-gpu-bfv">项目里两块砖真的在 GPU 上碰撞</h5>
                     <p>再看项目的 <code>BFVGpuWorld.cpp</code> 和 <code>BFVGpuSimStep.usf</code>。前者登记并派发 compute pass，后者实际读写 GPU 缓冲区。下面取把窄相拆成两个 pass 的 GPU 变体 5。教学伪代码省略缓存、休眠和容量检查。</p> 
                     <pre><code>候选对 = GPU宽相找邻居(各刚体的包围体)
 可能接触的对 = NarrowCS(候选对)          // 用 GJK 距离与接触容差筛选
 接触 = ManifoldCS(可能接触的对)          // 穿透时沿 SAT 轴生成接触
 GPU求解(接触, 刚体状态缓冲)             // 按所选变体更新速度和位姿
 排入回读队列(位姿, 事件)</code></pre> 
-                    <p>因此，看到 GPU 给粒子采样风场，只能定位到表中第二行。要确认当前方块的碰撞由 GPU 计算，可以在捕获中找自研插件的 <code>BFV.Narrow</code>、<code>BFV.Manifold</code> 及求解 pass。Epic 对场数据的 CPU 与 GPU 消费者分别有说明。<a href="https://dev.epicgames.com/community/learning/tutorials/Y5p7/unreal-engine-world-physics-fields">Epic 的 World Physics Fields 教程</a> &middot; <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Plugins/ChaosNiagara/UNiagaraDataInterfacePhysicsFiel-?application_version=5.8">ChaosNiagara 场查询接口</a></p> 
+                    <p>我自己查这类代码，最省事的是盯住最后写回的东西。尘粒的查询返回最近点和速度，力场缓存里是一堆场值，Flesh 的变形器给出表皮坐标。换成项目里的 GPU 刚体，就能一路从 <code>BFV.Narrow</code>、<code>BFV.Manifold</code> 追到求解 pass，看见两块砖自己的速度和位姿被改了。要比较同一堆箱子的性能，计时也得对到这一步。</p>
                     <div class="problems" data-topic="chaos-gpu"> 
                         <p class="problem-label">二维练习</p> 
                         <details class="math-question">
-                            <summary>固定 A，将 B 从 (1.5,1) 平移 (+0.25,−0.5) cm。新的最短推出向量是多少？改由 GPU 计算会改变这项几何结果吗？</summary>
+                            <summary>A、B 是边长 2 cm 的轴对齐正方形，A 的左下角固定在原点。将 B 的左下角从 (1.5,1) 平移 (+0.25,−0.5) cm。新的最短推出向量是多少？改由 GPU 计算会改变这项几何结果吗？</summary>
                             <ol>
                                 <li>B 的新左下角在 (1.75,0.5)。向右推到 A 的右边，需要 2−1.75=0.25 cm；向上需 2−0.5=1.5 cm。</li>
                                 <li>向左、向下分别需 3.75、2.5 cm。沿坐标轴推出最短的是向右。</li>
