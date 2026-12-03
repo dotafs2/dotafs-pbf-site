@@ -20,6 +20,7 @@
             nav.toc .level-4, nav.toc .level-5 { padding-left: 36px; font-size: 13px; }
             nav.toc .level-5 { padding-left: 46px; }
         </style>
+        <link rel="stylesheet" href="chaos-tick-flow.css">
     </head>     
     <body> 
         <header class="top">
@@ -37,8 +38,8 @@
                 <a class="level-3" href="#summary">总结与自测</a>
                 <a class="level-3" href="#glossary">术语表 Glossary</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#chaos">Chaos 的一帧怎么走</a>
                 <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a>
-                <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
                 <a class="level-4" href="#chaos-gpu">Chaos 交给 GPU 的几件事</a>
@@ -72,11 +73,8 @@
                 <a class="level-3" href="#summary">总结与自测</a>
                 <a class="level-3" href="#glossary">术语表 Glossary</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a>
+                <a class="level-3" href="#chaos">Chaos 的一帧怎么走</a>
                 <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a>
-                <a class="level-3" href="#chaos">Chaos 遇到全部重叠怎么做</a>
-                <a class="level-4" href="#chaos-cc">convex vs convex：GJK → EPA</a>
-                <a class="level-4" href="#chaos-sat">SATPenetration 的符号</a>
-                <a class="level-4" href="#chaos-manifold">选出轴之后：生成 manifold</a>
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a>
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a>
                 <a class="level-4" href="#havok-jobs">Havok 调用树与任务队列</a>
@@ -86,7 +84,7 @@
             <main>
                 <article>
                     <h1>Chaos, PhysicX, Havok 区别</h1>
-                    <div class="date">DOTAFS &middot; 2026-11-24 &middot; 2026-12-01 更新 &middot; 正文约 45 分钟 &middot; 练习另计</div>
+                    <div class="date">DOTAFS &middot; 2026-11-24 &middot; 2026-12-03 更新 &middot; 正文约 45 分钟 &middot; 练习另计</div>
                     <p>一直都很好奇为啥chaos, havok, physicX性能会有这么大区别,感觉仔细看了看各个引擎无论是cry，寒霜，ue其实底层算法都是SAT，GJK，GSK这些，但比较牛逼的物理表现: 战地，小机器人，合金装备，都是havok做的，反观physicX或者chaos没见过做得特别好的游戏，这是为啥。甚至都是cpu先走AABB或者各种大加速，然后小加速比如boxboxSAT等，然后精确GJK等，为啥性能和效果会有如此之大的区别呢，认真总结一下解决一下我的困惑。<br></p> 
                     <h2 id="q">第一部分　通用凸包碰撞算法：SAT、GJK、GSK、EPA 的区别</h2> 
                     <p>两个凸包，窄相要回答三件事：</p> 
@@ -96,10 +94,10 @@
                     </ol>                     
                     <p></p> 
                     <h3 id="sat">SAT：分离轴定理</h3> 
-                    <p>在我的理解就是两个polygon如果不相交，他们每个面的normal都看作是一个维度，在两个凸包组成的每一个维度上，把其他的vertex投影到这个维度上，如果两个物体投影的部分有相交，就意味着两个polygon穿插。</p>
+                    <p>在我的理解就是两个polygon如果不相交，他们每个面的normal都看作是一个维度，在两个凸包组成的每一个维度上，把其他的vertex投影到这个维度上，如果每根候选轴上两个物体的投影都有重叠，两个凸 polygon 就相交。有一根轴上的投影分开，就能断定它俩分开。</p>
                     <p>如下面例子所示，可以拖动B物体来让两个物体相交与否。</p>
                     <p>&nbsp;如果polygon相交: 则我们应该选择相交最少的轴。二维来说A物体区间[0，10], B物体区间[2, 4] 意味着 B物体需要向左移动4才能让两个物体不相交。(先不考虑相互作用力)</p>
-                    <p>如果polygon不相交: 则选择不相交最多的轴，目的是算下一帧，这俩东西会不会碰撞到。这个chaos没有，他不考虑暖启动。</p> 
+                    <p>如果有一根轴上两个投影之间有缝，这一刻两个凸多边形就是分开的。把这根轴记下来，下一帧可以先试它。</p>
                     <figure id="sat-demo"> 
                         <div class="stage"> 
                             <canvas aria-label="拖动 B 查看各轴投影" id="cSat" height="430"></canvas>                             
@@ -1191,7 +1189,7 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                                 </tr>                                 
                                 <tr>
                                     <td>manifold</td>
-                                    <td>一组接触点；本文二维直边裁剪最多留下两个端点</td>
+                                    <td>同一对形状之间的一组接触点</td>
                                 </tr>                                 
                                 <tr>
                                     <td>feature flipping</td>
@@ -1228,6 +1226,109 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                         </details>                         
                     </section>                     
                     <h2 id="engineering">第二部分　物理引擎的工程实现</h2>
+                    <h3 id="chaos">Chaos 的一帧怎么走（单线程）</h3>
+                    <p id="chaos-intro">一个箱子从桌边掉下来，什么时候知道它撞地了，什么时候才把它推回去？顺着 UE 5.8 的 Chaos 刚体走一遍。下面把一次物理更新摊在一个线程上看，一帧游戏里可以有多次这样的更新。</p>
+                    <div class="tick-chart">
+                        <table class="tick-flow" role="table" aria-labelledby="chaos" aria-describedby="chaos-intro">
+                            <colgroup><col class="tick-num-col"><col class="tick-action-col"><col></colgroup>
+                            <thead role="rowgroup"><tr role="row"><th scope="col" role="columnheader">顺序</th><th scope="col" role="columnheader">这一步做什么</th><th scope="col" role="columnheader">拿箱子、门和地面来看</th></tr></thead>
+                            <tbody role="rowgroup">
+                                <tr role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>01</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">开始这次物理更新<code>begin Tick()</code></th>
+                                    <td class="tick-body" role="cell">游戏交来一段要模拟的时间。比如这一回是 32 ms，Chaos 得算出这 32 ms 过后，箱子在哪儿、还在往哪儿动。</td>
+                                </tr>
+                                <tr role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>02</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把时间分成几小步</th>
+                                    <td class="tick-body" role="cell">假设每步最多算 16 ms，32 ms 就跑两遍：先算前 16 ms，再从刚算好的位置算后 16 ms。<strong>每一遍都走 03 到 13。</strong>
+                                    <div class="tick-time" aria-hidden="true"><span>第 1 遍 · 16 ms</span><span>第 2 遍 · 16 ms</span></div></td>
+                                </tr>
+                                <tr role="row" id="chaos-substep">
+                                    <td class="tick-number" role="cell"><span>03</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">先算速度，再试着走一步<code>Integrate</code></th>
+                                    <td class="tick-body" role="cell">重力和外力先改变箱子的速度。箱子往下越来越快，Chaos 用新的速度算它这一步会落在哪儿。会转的物体也算出新的朝向。电梯这类按目标移动的物体，也走到这一步该到的位置。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>04</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">给已有的关节、弹簧一次更新机会<code>UpdateConstraintPositionBasedState</code></th>
+                                    <td class="tick-body" role="cell">引擎挨个问已经登记的约束要不要更新。普通铰链在这一步直接经过。要是另外装了动态弹簧，它才会去看事先指定的那两个物体，靠近时添弹簧，分远了就拆掉。铰链拉住门、关节里的弹簧驱动出力，都在 <a href="#chaos-solve">09</a>。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>05</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">宽筛，先找谁可能碰谁<code>RunBroadPhase</code></th>
+                                    <td class="tick-body" role="cell">先把动过的物体的包围盒更新到空间索引里，默认用 AABB 树。沿树查哪些盒子挨得上。比如箱子的盒子和地面的盒子重叠，就把<strong>箱子和地面</strong>这一对交给下一步细查。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>06</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">窄筛，看这一对到底怎么碰<code>RunNarrowPhase</code></th>
+                                    <td class="tick-body" role="cell">看这两个物体各是什么形状，再选算法。
+                        <div class="tick-paths">
+                            <div id="chaos-cc"><b>两块凸石头</b><span>常见路径用 GJK 查接触，需要继续求穿透方向和深度时，可以进 EPA。</span></div>
+                            <div id="chaos-sat"><b>凸石头 × 三角形地面</b><span>默认的离散多点接触路径在这里用 SAT，找出该从哪一面计算接触。</span></div>
+                        </div>
+                        <span id="chaos-manifold">把接触点、法线和间距记下来。后面就知道该在哪儿推、往哪儿推。</span></td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>07</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">高速物体，补查中途有没有撞上<code>ApplyCCD</code></th>
+                                    <td class="tick-body" role="cell">小球一步就可能跑到薄墙另一边。对开启连续碰撞检测（CCD）且移动够远的物体，前面会沿路查碰撞。这里拿到途中撞墙的时刻，把小球的运动修到碰撞处。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>08</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把互相牵连的物体放一组<code>CreateIslands</code></th>
+                                    <td class="tick-body" role="cell">三个箱子叠在一起，动一个会影响另外两个，得放在一起算。铰链连着的门和活动门框也一样。Chaos 把这样连起来的一串叫作「岛」，再把需要算的岛装进求解组。</td>
+                                </tr>
+                                <tr role="row" id="chaos-solve">
+                                    <td class="tick-number" role="cell"><span>09</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">一组一组，解接触和关节<code>SolveSerial</code></th>
+                                    <td class="tick-body" role="cell">一个线程先算完手上这组，再拿下一组。拿到一组后，里面按这个顺序走。
+                        <ol class="tick-solver">
+                            <li><b>读进来</b><span>取出这组的刚体、接触点和关节。</span></li>
+                            <li><b>修位置</b><span>箱子压进地面就往外推，门轴两端错开就往回拉。按设置反复算几轮。</span></li>
+                            <li><b>更新速度</b><span>把该影响运动的那部分位置改动换成速度。单独记下的推开量可以只改位置。</span></li>
+                            <li><b>修速度</b><span>沿接触面算摩擦，沿法线处理碰撞后的弹跳。关节也会限制相对速度。</span></li>
+                            <li><b>按需再对齐</b><span>开启投影的关节还能把两端再拉近一点。</span></li>
+                            <li><b>写回去</b><span>存好这组算出的约束结果、位置和速度，轮到下一组。</span></li>
+                        </ol></td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>10</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">再看高速物体有没有压进去<code>ProjectCCD</code></th>
+                                    <td class="tick-body" role="cell">还是刚才小球撞墙的那一对。如果求解完还压得超过容差，就沿<strong>已有的接触法线</strong>推开，并消掉两者仍在相互靠近的那部分法向速度。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>11</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">该睡的睡，该拆的拆</th>
+                                    <td class="tick-body" role="cell">检查哪些物体已经静下来，可以休眠或按设置停用。场景里有可破碎物体时，这里也更新哪些碎块还连成一整块。</td>
+                                </tr>
+                                <tr role="row">
+                                    <td class="tick-number" role="cell"><span>12</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把算好的位置定下来<code>X ← P · R ← Q</code></th>
+                                    <td class="tick-body" role="cell">求解器已经改好了箱子的位置 P 和朝向 Q。现在把 P 写回当前位置 X，把 Q 写回当前朝向 R。下一小步就从这里接着算。</td>
+                                </tr>
+                                <tr role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>13</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">结束这一小步<code>EndTick</code></th>
+                                    <td class="tick-body" role="cell">有碰撞探针时，默认再用最终位置查一次探针接触。时间还够、也还有子步可用，就 <a class="tick-return" href="#chaos-substep">↩ 回到 03</a>。算完就往下走。</td>
+                                </tr>
+                                <tr role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>14</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把这一回的结果交回去<code>EndFrame</code></th>
+                                    <td class="tick-body" role="cell">收集这一回的碰撞等事件，结束这次物理更新，推进物理时钟。把算好的刚体状态放进结果缓冲，游戏线程随后就能读到。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <details class="tick-sources">
+                            <summary>对照 UE 5.8 源码</summary>
+                            <ul>
+                                <li><b>01、02、14 · 外层时间循环</b>　<code>PBDRigidsSolver.cpp</code> 的 <code>AdvanceOneTimeStepTask::DoWork</code>。这里的 Tick 指求解器的一次推进。最大子步数、最小步长和剩余时间决定实际跑几次，最后一步可以短一些。</li>
+                                <li><b>03–13 · 每个子步的顺序</b>　<code>PBDRigidsEvolutionGBF.cpp</code> 的 <code>AdvanceOneTimeStepImpl</code>。04 的默认空实现在 <code>PBDConstraintContainer.h</code>，动态弹簧的实现在 <code>PBDRigidDynamicSpringConstraints.cpp</code>。</li>
+                                <li><b>05–07 · 找到接触</b>　<code>SpatialAccelerationBroadPhase.cpp</code>、<code>GJK.h</code>、<code>CollisionOneShotManifolds.cpp</code>、<code>ParticlePairMidPhase.cpp</code>。06 的地面例子指凸多面体对三角形的默认多点模式。</li>
+                                <li><b>09、10 · 修位置和速度</b>　<code>IslandGroupManager.cpp</code> 的 <code>SolveSerial</code>、<code>ConstraintGroupSolver.cpp</code> 的位置与速度求解，以及 <code>CCDUtilities.cpp</code> 的 <code>ProjectCCD</code>。</li>
+                            </ul>
+                        </details>
+                    </div>
                     <h3 id="havok-single-thread-step">Havok 的一帧怎么走（单线程）</h3>
                     <p>下面用 C++ 风格的伪代码走一遍农舍的离散步进。从 <code>HavokTick</code> 收到 <code>dt</code> 开始，先积分，再更新接触，最后推进时间。<a href="#havok-jobs">对照后面的 Havok 调用树</a>。</p>
                     <pre aria-label="Havok 单线程离散步进 C++ 伪代码"><code>void ABFVFarmActor::HavokTick(float dt) {
@@ -1278,159 +1379,6 @@ void stepDeltaTime(World&amp; world, float dt) {
     world.time += dt;
 }</code></pre>
                     <p>先用已有接触算冲量，再用更新后的位姿找接触，留给下一步使用。同一轮里，如果先处理 A–B 再处理 B–C，第二条直接读 B 刚更新的速度。</p>
-                    <h3 id="chaos">Chaos 遇到&ldquo;全都重叠&rdquo;时怎么做</h3> 
-                    <p>读的是 UE 5.8 引擎源码 <code>Chaos/SAT.h</code> 和 <code>CollisionOneShotManifolds.cpp</code>。先说结论：<b>convex vs convex，Chaos 默认不用 SAT</b>，用的是 GJK + EPA；这里核对的另一条 SAT 路径用于 convex vs triangle（地形、三角网格），开关是 <code>p.Chaos.Collision.UseConvexTriangleGJKSAT</code>，默认打开。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>两块凸多边形的差集最近点是 (−0.3,0.4) cm，且原点在差集外。该用距离结果还是进入穿透求解？间隙是多少？</summary>                             
-                            <ol> 
-                                <li>原点在外，说明形状分开。</li>                                 
-                                <li>最近点向量的长度为 √(0.3²+0.4²)=0.5 cm。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　用距离结果，间隙为 0.5 cm。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>GJK 找到三个差点 (−2,−1)、(2,−1)、(0,2)。原点是否在这个单纯形内部？引擎再求什么量才能把 B 推到刚好接触？</summary>                             
-                            <ol> 
-                                <li>三个点的平均值为 (0,0)，且它们不共线。每个点权重都是 1/3，因此原点严格在内部。</li>                                 
-                                <li>几何距离此时为零。当前单纯形只是差集的一部分，不能把它任意一条边的距离直接作为最终深度。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　还要在完整差集上求最近边界点，读出推出的长度与方向。</p> 
-                        </details>                         
-                    </section>                     
-                    <h4 id="chaos-cc">convex vs convex：GJK &rarr; EPA</h4> 
-                    <p>分开时 GJK 求最近点和距离（带 warm start）。重叠时交给 <b>EPA</b>（Expanding Polytope Algorithm）：从 GJK 包住原点的 simplex 出发，把 A − B 的边界一点点向外&ldquo;吹&rdquo;出来，找到离原点最近的面，它的 normal 就是推出方向，距离就是 depth。</p> 
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-cc"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>A、B 是边长均为 2 的正方形，边平行于坐标轴。A 的中心为 (0,0)，B 的中心为 (4,3)。画出两块之间的最短线段，算它的长度。这种状态需要进入 EPA 吗？</summary>                             
-                            <ol> 
-                                <li>A 的右上角是 (1,1)，B 的左下角是 (3,2)。A 中任一点到 B 的横向间隔至少为 2，纵向间隔至少为 1，这两个角同时取到最小值。</li>                                 
-                                <li>连接它们的向量是 (2,1)，长度为 √(2²+1²)=√5。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　最近距离是 √5，约 2.24。两块仍分开，GJK 的距离结果已足够。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>A 是菱形 |x|+|y|≤2，B 是同样的菱形，中心在 (2,1)。它们的差集为 |x+2|+|y+1|≤4。原点位于哪里？用 EPA 的几何意义求 B 最短的推出向量。</summary>                             
-                            <ol> 
-                                <li>代入原点得到 3&lt;4，所以原点严格在差集内部。</li>                                 
-                                <li>差集右上边满足 x+y=1，离原点 1/√2。其余三条边所在直线离原点分别是 3/√2、5/√2、7/√2，因此右上边最近。</li>                                 
-                                <li>右上边外法线为 (1,1)/√2，乘以深度 1/√2。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　B 平移 (0.5,0.5) 后刚好接触，最短推出距离为 1/√2。</p> 
-                        </details>                         
-                    </section>                     
-                    <h4 id="chaos-sat">用二维边法线读 SATPenetration 的符号</h4> 
-                    <p>先测 A 的边法线，再测 B 的边法线。给每条轴保留带符号的距离：正数表示有缝，零表示刚贴住，负数表示沿这条轴还要移开一段。若所有值都为负，−0.2 和 −0.8 之间要选 −0.2，因为沿它只需挪 0.2。轴必须都是单位向量，这两个数才能直接比较。</p> 
-                    <details class="engine-note">
-                        <summary>工程对照：原记录里的三轮筛选与轴偏好</summary>                         
-                        <ol> 
-                            <li>
-                                <b>B 的每个面 vs A 的顶点</b>：对 B 的每个面，找 A 里离它最近（最靠里）的顶点，算 signed distance。
-                            </li>                             
-                            <li>
-                                <b>A 的每个面 vs B 的顶点</b>：反过来再做一遍。这就是上面图 1b 那个&ldquo;为什么也要循环 B&rdquo;。
-                            </li>                             
-                            <li>
-                                <b>edge × edge</b>：只试通过 
-                                <code>IsMinkowskiSumFace</code> 的 edge 对。
-                            </li>                             
-                        </ol>                         
-                        <p>任何一轮里只要某条轴的距离大于 <code>CullDistance</code>，就是分开了，直接返回。三轮都没分开时，挑 <b>signed distance 最大</b>的那条：全是负数时，最大就是穿透最浅，等价于&ldquo;重叠最小的轴&rdquo;。挑的时候有两个偏好：</p> 
-                        <ul> 
-                            <li>
-                                <b>PlaneBias</b>：偏好 face，不偏好 edge。edge&ndash;edge 那条要比最好的 face 轴明显更浅才用，因为 face 接触能出多个接触点，edge 只有一个。
-                            </li>                             
-                            <li>
-                                <b>ObjectBias</b>：两边的 face 差不多时固定偏向一边，防止逐帧来回跳（feature flipping），否则接触点会抖。
-                            </li>                             
-                        </ul>                         
-                    </details>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-sat"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>平面里 A 是 [0,3]×[0,2] 的矩形，B 是 [2.25,4.25]×[1.5,3.5] 的矩形。把穿透记成负值，不加特征偏好时，哪条候选轴的有符号距离最大？B 要怎样移动？</summary>                             
-                            <ol> 
-                                <li>两块的边分别平行于 x、y 轴，平面的候选法线只有这两个方向。</li>                                 
-                                <li>向右错开需要 3−2.25=0.75，向上错开需要 2−1.5=0.5。反方向推出所需的位移都更长。</li>                                 
-                                <li>两个有符号距离是 −0.75 与 −0.5，较大的是 −0.5。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　选择 y 轴，B 向上移动 (0,0.5) 后刚好接触。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>A 是 [0,1]×[0,1] 的正方形。B 的三个顶点是 (0.8,1.5)、(1.5,0.8)、(1.5,1.5)。用 B 的斜边法线检查两者，若剔除门槛取 0.2，能否提前退出？</summary>                             
-                            <ol> 
-                                <li>B 的斜边满足 x+y=2.3，取朝右上的单位法线 n=(1,1)/√2。B 在这根轴上的最小投影是 2.3/√2。</li>                                 
-                                <li>A 最靠右上的是 (1,1)，其投影为 2/√2。轴上间隙为 (2.3−2)/√2，约 0.212。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　可以。斜边轴上的间隙超过 0.2，已经找到一条能提前退出的分离轴。</p> 
-                        </details>                         
-                    </section>                     
-                    <h4 id="chaos-manifold">选出轴之后：生成 manifold</h4> 
-                    <p>在二维图里选定一条参考边，再用穿过它两个端点、垂直于参考边的两条直线，裁剪另一块的入射边。把裁完后还在接触容差内的端点留下。方块平放在地面上通常留下左右两个点；方块斜着用一个角碰地时，通常只留下角上那一个点。</p> 
-                    <details class="engine-note">
-                        <summary>工程对照：Chaos 与 GPU 后端的接触生成</summary>                         
-                        <ul> 
-                            <li>沿 contact normal 在两个物体上各找一个最正对它的面（
-                                <code>SelectContactPlane</code>），更正对的那个当 
-                                <b>reference face</b>，另一个是 
-                                <b>incident face</b>。这里也有 0.002 的偏好防抖。
-                            </li>                             
-                            <li>两个面都不正对 normal：是 edge&ndash;edge 接触，只出 1 个点。</li>                             
-                            <li>否则是 vertex&ndash;face 接触：用 reference face 的侧边裁剪 incident face 的多边形，留下穿进去的点，最多 4 个。</li>                             
-                        </ul>                         
-                        <div class="table-wrap">
-                            <table> 
-                                <tbody>
-                                    <tr>
-                                        <th></th>
-                                        <th>Chaos</th>
-                                        <th>我们的 GPU 版</th>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>convex vs convex，穿透时</td>
-                                        <td>GJK &rarr; <b>EPA</b></td>
-                                        <td>GJK &rarr; <b>SAT</b></td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>SAT 怎么挑轴</td>
-                                        <td>最浅的；PlaneBias 偏好 face，ObjectBias 偏好 B 的面</td>
-                                        <td>最浅的；偏好 face（edge 轴要好 5% + 5 mm 才用）</td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>edge × edge 剔除</td>
-                                        <td>只试 Minkowski 面上的 edge 对</td>
-                                        <td>全部 edge 方向两两试（SAT 慢的主要原因）</td>
-                                    </tr>                                     
-                                    <tr>
-                                        <td>生成接触点</td>
-                                        <td>reference / incident face 裁剪，≤ 4 点；edge&ndash;edge 1 点</td>
-                                        <td>一样</td>
-                                    </tr>                                     
-                                </tbody>
-                            </table>
-                        </div>                         
-                    </details>                     
-                    <section class="problems" aria-label="本节的二维计算题" data-topic="chaos-manifold"> 
-                        <p class="problem-label">二维练习</p> 
-                        <details class="math-question"> 
-                            <summary>参考边从 (0,0) 连到 (2,0)，实体在 y≤0 一侧。入射边从 (−1,−0.6) 连到 (3,−0.2)。先用参考边两端的侧平面裁剪，留下哪两个端点？各压进参考面多深？</summary>                             
-                            <ol> 
-                                <li>入射边的斜率为 0.4/4=0.1，写成 y=0.1x−0.5。</li>                                 
-                                <li>两端侧边界是 x=0 与 x=2。在这两处分别得到 y=−0.5 与 y=−0.3，均在参考面内侧。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　保留 (0,−0.5) 与 (2,−0.3)，穿透深度分别是 0.5 与 0.3。</p> 
-                        </details>                         
-                        <details class="math-question"> 
-                            <summary>斜着的参考边从 (0,0) 到 (2,2)，单位外法线为 n=(−1,1)/√2。侧边界裁完后还剩候选点 P=(1,0)、Q=(1,2)。按有符号距离≤0 保留接触，哪个点留下？它在参考边上的垂足在哪？</summary>                             
-                            <ol> 
-                                <li>参考边经过原点，所以有符号距离就是点与 n 的点积。P 的结果为 −1/√2，Q 为 +1/√2。</li>                                 
-                                <li>P 在面内侧。把它向外移到参考边上，垂足为 P−(n&middot;P)n=(1,0)+(−1/2,1/2)。</li>                                 
-                            </ol>                             
-                            <p class="answer"><strong>答案</strong>　只保留 P。深度为 1/√2，垂足在 (0.5,0.5)。</p> 
-                        </details>                         
-                    </section>                     
                     <h3 id="ours">我们的 GPU 版怎么组合</h3> 
                     <p>每个凸包对一个 GPU 线程，流程是：</p> 
                     <ol> 
@@ -1470,7 +1418,7 @@ void stepDeltaTime(World&amp; world, float dt) {
                         </details>                         
                     </section>                     
                     <h3 id="engine-physics">从一对凸包到一帧物理：Havok 和 Chaos 在哪一层分工？</h3> 
-                    <p>刚才的二维图停在&ldquo;找到接触点&rdquo;。引擎还得把这个接触变成一条约束，改写两块的运动，再把结果交回游戏。一个 <em>job</em> 是可以入队的工作，<em>worker</em> 是从队列取工作的 CPU 线程。读源码时，先分清眼下看到的是一个数学函数、一个求解阶段，还是一次真的任务派发。</p> 
+                    <p>窄筛找到接触点后，求解器会根据接触和关节来调整刚体的运动。这些工作有多少可以同时做？一个 <em>job</em> 是可以入队的工作，<em>worker</em> 是从队列取工作的 CPU 线程。读源码时，先分清眼下看到的是一个数学函数、一个求解阶段，还是一次真的任务派发。</p>
                     <div class="engine-example">
                         <p><b>顺着一个接触点算到新速度。</b> 两个方块沿斜法线 n=(0.6,0.8) 正碰，法线从 A 指向 B。A 重 2 kg，以 (1.8,2.4) m/s 运动。B 重 1 kg，起初静止。接触线穿过两块的质心，令摩擦和恢复系数都为零。下面是一次孤立接触的手算，便于认出引擎里&ldquo;求解&rdquo;这步在改什么。</p> 
                         <pre><code>vn = dot(vB − vA, n)              = −3 m/s
@@ -1710,12 +1658,6 @@ SDK 世界内多线程步进
                             <code>PhysicsParallelFor</code>，模式 0 顺序处理各组。任务模式给每组建立下面这条依赖链。数据量允许时，读入和写回都能分段；位置、速度、投影阶段各按配置次数执行，后一轮读取前一轮的结果。
                         </li>                         
                     </ol>                     
-                    <pre aria-label="Chaos 调用层级示意"><code>AdvanceAndDispatch_External           游戏线程交出输入和步长
-  └─ AdvanceSolverBy                  进入这次推进
-      └─ AdvanceOneTimeStepImpl       每个实际子步
-          ├─ RunBroadPhase / RunNarrowPhase
-          ├─ CreateConstraintGraph / CreateIslands
-          └─ IslandGroupManager       把清醒岛装组，派发可运行的任务</code></pre> 
                     <p>位置迭代里也能手算一个简化接触。取同样的 A（2 kg）和 B（1 kg），法线为 (0.6,0.8)。假设两块的预测位置沿这根法线压入了 3 cm，只考虑平移，做一次完整的位置修正。按逆质量 1:2 分摊，A 沿反向挪 1 cm，即 (−0.6,−0.8) cm；B 沿正向挪 2 cm，即 (1.2,1.6) cm。两者相对分开了 3 cm。真实求解还会处理角运动、摩擦和迭代设置。</p> 
                     <pre><code>对每个活动组，可并行开始
   读入刚体 &rarr; 读入接触与关节
@@ -1779,7 +1721,7 @@ SDK 世界内多线程步进
                             </tbody>
                         </table>
                     </div>                     
-                    <p>先看这两块砖。<code>PBDRigidsEvolutionGBF.cpp</code> 里先积分，再跑 <code>RunBroadPhase</code> 和 <code>RunNarrowPhase</code>。宽相挑出可能碰到的形状对，窄相给出接触。举个跟第一部分接得上的例子，<code>ConstructBoxBoxOneShotManifold</code> 把两个盒子交给凸体对的代码，其中一条路径用带上一步缓存的 GJK 求接触，深度穿透时可以进 EPA。接下来 <code>IslandGroupManager.Solve</code> 才开始解约束。两块活动砖压在一起，改一块的速度会影响另一块。相互独立的几堆砖就可以分给不同 CPU 任务。到 <code>IslandGroupManager.cpp</code> 能看到位置和速度约束，也能看到派发这些工作的 <code>PhysicsParallelFor</code> 和 <code>UE::Tasks::Launch</code>。日常给方块勾上 Simulate Physics，走的是这条 CPU 刚体路径。<a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandGroupManager?application_version=5.8">Epic 的岛组求解 API</a></p>
+                    <p>给这两块砖勾上 Simulate Physics，落地和堆叠都由 CPU 算。想看从查接触到改速度的顺序，可以回看<a href="#chaos">单线程流程</a>。几堆砖能分给哪些 worker，见<a href="#chaos-jobs">岛组与任务</a>。</p>
                     <h5 id="chaos-gpu-pieces">灰尘贴着碎砖飞</h5>
                     <p>同一堵墙，换成一颗 Niagara 的 GPU 尘粒。它可以调 <code>GetClosestPointNoNormal</code>。名字里只说了「最近点」，翻进 <code>NiagaraDataInterfaceGeometryCollection.cpp</code> 才看清传了什么。CPU 给每块碎片准备一个局部包围盒，又把上一帧和这一帧的变换、逆变换分开存进 buffer。三角形顶点没传给这个函数。一块缺了角的砖，盒子仍然是完整的，所以灰尘有可能在缺角的位置就碰到它的代理表面。</p>
                     <p>GPU 先拿粒子的位置查整个集合的包围盒，落在外面就直接返回。进了这个范围，<code>NiagaraDataInterfaceGeometryCollection.ush</code> 里有个很朴素的循环，从第 0 块走到 <code>NumPieces</code> 前一块。每次把粒子换到当前砖块的盒子坐标系，再算点到盒面的带符号距离，最后取距离值最小的那块。这里一个点查一串盒子，既用不着枚举 SAT 分离轴，也用不着给两个凸包找 GJK 支撑点。</p>
