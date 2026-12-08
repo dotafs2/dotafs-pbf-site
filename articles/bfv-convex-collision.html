@@ -46,6 +46,7 @@
                 <a class="level-3" href="#island-demo">小球怎样分成约束岛</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a> 
                 <a class="level-3" href="#chaos">Chaos 的一帧怎么走</a> 
+                <a class="level-4" href="#chaos-solvers">GBF 和 Quasi 怎么解同一次碰撞</a>
                 <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a> 
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a> 
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a> 
@@ -83,6 +84,7 @@
                 <a class="level-3" href="#island-demo">小球怎样分成约束岛</a>
                 <a class="level-2" href="#engineering">第二部分　物理引擎的工程实现</a> 
                 <a class="level-3" href="#chaos">Chaos 的一帧怎么走</a> 
+                <a class="level-4" href="#chaos-solvers">GBF 和 Quasi 怎么解同一次碰撞</a>
                 <a class="level-3" href="#havok-single-thread-step">Havok 的一帧怎么走</a> 
                 <a class="level-3" href="#ours">我们的 GPU 版怎么组合</a> 
                 <a class="level-3" href="#engine-physics">一帧物理与 CPU worker</a> 
@@ -1301,7 +1303,36 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                     <p>给定 <i>V</i> 个刚体、<i>E</i> 条约束，从头找出所有岛需要 <code>O(V + E)</code>。这里每个 Tick 都重建，方便逐步观察。UE 5.8 Chaos 默认沿用已有的约束图，出现跨岛连接时合并，移除连接时检查受影响的岛是否需要拆开。可对照第二部分的 <a href="#chaos-islands">第 08 步</a> 和 <a href="https://dev.epicgames.com/documentation/unreal-engine/API/Runtime/Chaos/FPBDIslandManager?application_version=5.8">Epic 的岛管理器说明</a>。</p>
                     <h2 id="engineering">第二部分　物理引擎的工程实现</h2> 
                     <h3 id="chaos">Chaos 的一帧怎么走（单线程）</h3> 
-                    <p id="chaos-intro">chaos 有两个版本一个是gbf 一个是quasi 前者是这个paper里的迭代《Nonconvex Rigid Bodies with Stacking》, 后者是<strong style="background-color: ; color: var(--text); font-family: ; font-size: ; font-style: ; font-variant-ligatures: ; font-variant-caps: ;">Quasi Position-Based Dynamics,&nbsp;<br></strong>这俩版本一直都存在，但ue426 427还是前者 ue5就是后者作为默认了。</p> 
+                    <p id="chaos-intro">这里对照 Chaos 的两种刚体接触求解顺序。GBF 取自三位作者的姓氏首字母。早期的 <code>GbfPbd</code> 沿用 Guendelman、Bridson、Fedkiw 的思路，先修速度。<code>QuasiPbd</code>（Quasi Position-Based Dynamics）先修位置。UE 4.27.2 启用 Chaos 时默认用 GBF，UE 5.0.0 默认改为 Quasi-PBD。</p>
+                    <h4 id="chaos-solvers">GBF 和 Quasi 怎么解同一次碰撞？</h4>
+                    <p>先沿 UE 4.27.2 的 GBF 走一个子步，再把同一对接触切到该版本的 Quasi-PBD，看箱子会停在哪儿。</p>
+                    <ol>
+                        <li><b>先让箱子走一步。</b>用力和步长更新速度，用速度预测位置和朝向。起点留着，后面还要用它算实际走了多远。</li>
+                        <li><b>找到地面接触。</b>更新运动学目标和已有约束，然后更新空间加速结构。宽筛找可能碰撞的物体，窄筛算出箱底和地面的接触。</li>
+                        <li><b>把接触放进岛里。</b>接触和关节一起建约束图、分岛。两种求解器到这里走的是同一段代码，从下表第一行开始对同一个接触做不同的事。</li>
+                    </ol>
+                    <p>假设地面高度为 0，箱底原来在 <strong>+1 cm</strong>，向下速度为 <strong>−300 cm/s</strong>。步长 0.01 s，预测箱底就到了 <strong>−2 cm</strong>。下面只看竖直平移，地面固定、没有回弹，每阶段都充分修正。</p>
+                    <div class="tick-chart">
+                        <table class="chaos-solver-compare" aria-labelledby="chaos-solvers">
+                            <thead><tr><th scope="col">岛内求解</th><th scope="col">GBF-PBD</th><th scope="col">Quasi-PBD</th></tr></thead>
+                            <tbody>
+                                <tr><th scope="row">第一阶段</th><td><b>先修速度。</b>地面冲量把速度从 −300 修到 0 cm/s。速度增加了 300 cm/s，预测位置也跟着改 <code>Δv × dt</code>，箱底从 −2 cm 移到 +1 cm。</td><td><b>先修位置。</b>箱底穿入 2 cm，沿地面法线往上推 2 cm，预测箱底从 −2 cm 回到 0 cm。</td></tr>
+                                <tr><th scope="row">两阶段之间</th><td>用修正后的位置更新速度。箱底起点和现在都是 +1 cm，净位移为 0，速度也是 0。</td><td>同样用位移更新速度。箱底从 +1 cm 到 0 cm，净位移为 −1 cm，除以 0.01 s，仍有 <strong>−100 cm/s</strong> 的向下速度。</td></tr>
+                                <tr><th scope="row">第二阶段</th><td><b>检查剩余穿透。</b><code>PushOut</code> 按更新后的接触做修正。本例箱底已经高于地面，剩余穿透为 0。</td><td><b>再修速度。</b>地面接触把剩下的 −100 cm/s 修到 0。箱底停在地面，下一步从这里开始。</td></tr>
+                            </tbody>
+                        </table>
+                        <p>GBF 第一阶段里的 <code>Δv × dt</code> 解释了为什么算冲量时位置也动。两列的 +1 cm 和 0 cm 是这组简化条件下的手算结果。每个阶段都可以迭代多次，每次修多少取决于接触、刚度和迭代设置。</p>
+                        <p><b>最后写回。</b>4.27.2 再处理休眠、停用和破碎簇，把修好的位置和朝向写回。下一子步从这里接着走。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDRigidsEvolutionGBF.cpp#L189-L367">4.27.2 从检测、分岛到写回的调用顺序</a>。</p>
+                        <details class="tick-sources">
+                            <summary>对照两种求解器的源码和版本</summary>
+                            <ul>
+                                <li>UE 4.27.2 在同一个接触求解入口分流。第一阶段分别调用 <code>ApplyContactManifold</code> 和 <code>SolvePosition</code>，第二阶段分别调用 <code>ApplyPushOutManifold</code> 和 <code>SolveVelocity</code>。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L247-L261">第一阶段</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L343-L375">第二阶段</a>。</li>
+                                <li>GBF 用速度增量修预测位姿，两阶段之间再从位移更新速度。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/Collision/CollisionSolver.cpp#L631-L644">GBF 的位姿修正</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDRigidsEvolutionGBF.cpp#L274-L295">岛内调用顺序</a> · <a href="https://graphics.stanford.edu/papers/rigid_bodies-sig03/">原论文《Nonconvex Rigid Bodies with Stacking》</a>。</li>
+                                <li>默认值可对照 <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/PBDRigidsSolver.cpp#L143-L144">4.27.2</a> 和 <a href="https://github.com/EpicGames/UnrealEngine/blob/5.0.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/PBDRigidsSolver.cpp#L178-L180">5.0.0</a>。5.0.0 仍保留 GBF 枚举，但它的旧接触分支已加上 <code>ensure(false)</code> 诊断，因此上表取两条路径均有实现的 4.27.2。Epic 源码链接需有 Unreal Engine 仓库访问权限。<a href="https://github.com/EpicGames/UnrealEngine/blob/5.0.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L248-L259">5.0.0 的旧接触分支</a>。</li>
+                            </ul>
+                        </details>
+                    </div>
+                    <h4 id="chaos-quasi-steps">UE 5.8 的单线程步进（先修位置，再修速度）</h4>
                     <div class="tick-chart"> 
                         <table class="tick-flow" role="table" aria-labelledby="chaos" aria-describedby="chaos-intro"> 
                             <colgroup>
@@ -1360,7 +1391,7 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                                                 <span>默认的离散多点接触路径在这里用 SAT，找出该从哪一面计算接触。</span>
                                             </div>                                             
                                         </div>                                         
-                                        <span id="chaos-manifold">把接触点、法线和间距记下来。后面就知道该在哪儿推、往哪儿推。</span>
+                                        <a href="#shape-pair-paths">球、盒子、胶囊各用什么算法？看第 06 步的形状对照。</a> <span id="chaos-manifold">把接触点、法线和间距记下来。后面就知道该在哪儿推、往哪儿推。</span>
                                     </td>                                     
                                 </tr>                                 
                                 <tr role="row"> 
@@ -1387,7 +1418,7 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                                         <code>BuildGroups</code> 把清醒且有约束的岛装进求解组。单线程的 
                                         <code>SolveSerial</code> 依次处理各组。换成 8 个 worker，8 摞互不相碰的箱子可以分到不同组同时算，小岛也可以合在一组。若 8 摞全连成一个大岛，
                                         <code>BuildGroups</code> 会把它整个放进一组。读入和写回可以拆成多个任务。这份 UE 5.8 源码默认关闭组内约束着色，中央的约束迭代通常由一个任务顺序执行。
-                                        <a href="#chaos-jobs">组内何时也能并行</a>。只看竖直方向，取向上为正。箱底原来离地 1 cm，
+                                        <a href="#chaos-jobs">组内何时也能并行</a>。这里的 UE 5.8 用的也是先修位置、再修速度的顺序。早期 GBF 两轮各做什么，可以看<a href="#chaos-solvers">上面的并排对照</a>。只看竖直方向，取向上为正。箱底原来离地 1 cm，
                                         <a href="#chaos-substep">03</a> 算出的速度是 −300 cm/s，步长是 0.01 s。箱底的预测高度是 1 + (−300) × 0.01 = −2 cm。09 接着处理这 2 cm 穿透，下面假设地面固定、没有反弹，而且本步能消除全部穿透。
                                         <ol class="tick-solver"> 
                                             <li>
@@ -1495,94 +1526,122 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                         </details>                         
                     </div>                     
                     <h3 id="havok-single-thread-step">Havok 的一帧怎么走（单线程）</h3>
-                    <p id="havok-step-intro">下面的编号和步骤名与上面的 Chaos 表逐行对应。Havok 2013.2 单线程离散步进先用已有接触<a href="#havok-impulses">修速度</a>，再<a href="#havok-pose">定位置</a>，然后<a href="#havok-broad">宽筛</a>、<a href="#havok-narrow">窄筛</a>。这一步才找到的接触，留给下一步用。</p>
+                    <p id="havok-step-intro">编号沿用上面的 Chaos 表。要看真正的先后，跟着一个刚落地的箱子走。UE 5.8 Chaos 先预测位置，<a href="#havok-narrow">06 找到地面接触</a>，<a href="#havok-impulses">09 就用它修正</a>。Havok 2013.2 的单线程离散模式先用已有的接触和关节修速度、<a href="#havok-pose">推进位姿</a>，再做宽筛、窄筛。箱子这次才碰地，新接触要到下一次求解才用得上。</p>
                     <div class="tick-chart">
-                        <table class="tick-flow" role="table" aria-labelledby="havok-single-thread-step" aria-describedby="havok-step-intro">
-                            <colgroup><col class="tick-num-col"><col class="tick-action-col"><col></colgroup>
+                        <table class="tick-flow engine-compare" role="table" aria-labelledby="havok-single-thread-step" aria-describedby="havok-step-intro">
+                            <colgroup><col class="tick-num-col"><col class="tick-action-col"><col><col></colgroup>
                             <thead role="rowgroup"><tr role="row">
                                 <th scope="col" role="columnheader">对照编号</th>
                                 <th scope="col" role="columnheader">这一步做什么</th>
-                                <th scope="col" role="columnheader">对照上面的 Chaos</th>
+                                <th scope="col" role="columnheader">Chaos · UE 5.8</th>
+                                <th scope="col" role="columnheader">Havok · 2013.2 离散</th>
                             </tr></thead>
                             <tbody role="rowgroup">
                                 <tr id="havok-input" role="row" class="tick-boundary">
                                     <td class="tick-number" role="cell"><span>01</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">开始这次物理更新</th>
-                                    <td class="tick-body" role="cell">同上。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>物理世界拿到这次要推进的时间。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>同上。</td>
                                 </tr>
                                 <tr id="havok-gravity" role="row" class="tick-boundary">
                                     <td class="tick-number" role="cell"><span>02</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">把时间分成几小步</th>
-                                    <td class="tick-body" role="cell">这里分的是解约束的小步。算完这些小步，宽筛、窄筛各走一轮。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>时间太长时可以分成几个子步。每个子步都能重新做碰撞检测、解约束。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>一次离散世界步里，求解器也可以走几个小步。调高这个数量，整步的宽筛和窄筛仍各走一轮。</td>
                                 </tr>
                                 <tr id="havok-integrate" role="row">
                                     <td class="tick-number" role="cell"><span>03</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">先算速度，再试着走一步</th>
-                                    <td class="tick-body" role="cell">单独下落的箱子同上，先算速度，再用速度算位移。照上面的数，箱底离地 1 cm，这一步以 −300 cm/s 匀速走 0.01 s，箱底就到 −2 cm。如果已经有地面接触，先去 <a href="#havok-impulses">09</a> 修速度。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>按力更新速度，再用速度算预测位置。箱底从 +1 cm 走到 −2 cm，先把这个结果交给碰撞检测。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>如果箱子此前还没碰地，它也可以走到 −2 cm。如果已经有地面接触，会先在 <a href="#havok-impulses">09</a> 修速度，再推进位姿。</td>
                                 </tr>
                                 <tr id="havok-actions" role="row">
                                     <td class="tick-number" role="cell"><span>04</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">给已有的关节、弹簧一次更新机会</th>
-                                    <td class="tick-body" role="cell">如果弹簧是用动作（action）做的，Havok 在逐岛求解前先执行它。门轴要怎么拉住门，留到 <a href="#havok-impulses">09</a> 解。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>已登记的约束收到一次更新机会。普通铰链直接经过，动态弹簧可以按距离添、拆弹簧。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>先执行已登记的动作（action）。用动作实现的弹簧在这里出力，铰链留在岛内和接触一起解。</td>
                                 </tr>
                                 <tr id="havok-broad" role="row">
                                     <td class="tick-number" role="cell"><span>05</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">宽筛，先找谁可能碰谁</th>
-                                    <td class="tick-body" role="cell">同上。用更新后的包围盒找可能碰撞的物体对。Havok 在 <a href="#havok-pose">12</a> 定好位置后做这一步。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>用预测位姿更新包围盒，在空间加速结构里找可能相碰的物体对。此时还没解本步的接触。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>各活动岛已解完，刚体也走到了新位置。这时更新包围盒，给新重叠的物体对建立碰撞处理记录，撤掉已分开的。</td>
                                 </tr>
                                 <tr id="havok-narrow" role="row">
                                     <td class="tick-number" role="cell"><span>06</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">窄筛，看这一对到底怎么碰</th>
-                                    <td class="tick-body" role="cell">同上。看两个物体各是什么形状，再查接触点、法线和间距。两块凸石头可以走 GSK。箱子这一步刚碰到地面，这条接触到下一步的 <a href="#havok-impulses">09</a> 才用。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>这一步产生的接触，本子步的 <a href="#havok-impulses">09</a> 就能用。球撞球直接算球心距离，盒子撞盒子另有入口。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>也按形状选算法。新发现的地面接触先留下，等下一次求解。下表列出<a href="#shape-pair-paths">盒子、球、胶囊和凸包各走哪条路</a>。</td>
                                 </tr>
                                 <tr id="havok-ccd" role="row">
                                     <td class="tick-number" role="cell"><span>07</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">高速物体，补查中途有没有撞上</th>
-                                    <td class="tick-body" role="cell">这里讲的是离散步进，跳过这次沿途补查。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>开启连续碰撞检测（CCD）且移动够远的刚体，会用途中撞上的时刻修正运动。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>这里跟的是离散模式。小球一步跨过薄墙，单看终点可能漏碰。换到连续模式，才会处理途中撞上的时刻（TOI）。</td>
                                 </tr>
                                 <tr id="havok-islands" role="row">
                                     <td class="tick-number" role="cell"><span>08</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">沿接触和关节，把刚体连成岛</th>
-                                    <td class="tick-body" role="cell">同上，沿接触和关节看哪些刚体要一起算。Havok 平时就维护这些岛，开始求解时直接从活动岛里取。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>把新接触和关节接入约束图。新边可以合岛，断开的连接可以触发拆岛，连通关系能跨子步保留。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>积分时逐个处理已有的清醒岛。稍后做碰撞检测时，新接触才能更新岛的连接，供后续求解使用。</td>
                                 </tr>
                                 <tr id="havok-impulses" role="row">
                                     <td class="tick-number" role="cell"><span>09</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">挑出清醒的岛，分组解约束</th>
-                                    <td class="tick-body" role="cell">单线程逐个算清醒的岛。<span id="havok-velocities">先读速度</span>，再用<span id="havok-rows">上一步留下的接触和已有的关节</span>循环修速度。箱子已经贴地，地面这时就能给它向上的冲量。如果箱子这一步才落到地面，要等 <a href="#havok-narrow">06</a> 找到接触。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>清醒的岛进求解组。用本步接触先修预测位置，从修正后的位移更新速度，再修速度。早期 <a href="#chaos-solvers">GBF 的两轮</a>见上表。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b><span id="havok-velocities">先读速度</span>，用<span id="havok-rows">已有的接触和关节</span>迭代算冲量。箱子上一步已贴地，这一步就能得到向上的冲量，再用修好的速度走。</td>
                                 </tr>
                                 <tr id="havok-project" role="row">
                                     <td class="tick-number" role="cell"><span>10</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">再看高速物体有没有压进去</th>
-                                    <td class="tick-body" role="cell">离散步进也跳过这次高速物体的位置修正。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>求解结束后，还可以沿已有的 CCD 接触法线校正残留穿透和相向速度。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>这条离散路径没有对应的 CCD 校正。后面的窄筛负责找新位置上的接触。</td>
                                 </tr>
                                 <tr id="havok-sleep" role="row">
                                     <td class="tick-number" role="cell"><span>11</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">该睡的睡，该拆的拆</th>
-                                    <td class="tick-body" role="cell">休眠同上。岛里的刚体持续动得足够小，又允许休眠，就把这个岛标记为不活动。这里走的是刚体步进，破碎另外处理。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>检查哪些岛可以休眠，再处理符合条件的停用和破碎簇拆分。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>逐岛积分时就会检查不活跃帧数。整个岛满足休眠条件，就标记为不活动。这个刚体调用里没有对应的拆簇步骤。</td>
                                 </tr>
                                 <tr id="havok-pose" role="row">
                                     <td class="tick-number" role="cell"><span>12</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">把算好的位置定下来</th>
-                                    <td class="tick-body" role="cell">Havok 在 <a href="#havok-impulses">09</a> 修完速度，就用这一步的运动结果把位置和朝向定下来。还有清醒的岛就接着算，全部算完才去 <a href="#havok-broad">05</a>。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>把修正后的预测位置和朝向写成正式位姿，下一子步从这里开始。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>逐岛求解时就用修好的速度推进位姿。等所有活动岛走完，才轮到 <a href="#havok-broad">05</a> 和 <a href="#havok-narrow">06</a>。</td>
                                 </tr>
                                 <tr id="havok-end-step" role="row" class="tick-boundary">
                                     <td class="tick-number" role="cell"><span>13</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">结束这一小步</th>
-                                    <td class="tick-body" role="cell">整步的宽筛、窄筛做完，就到 <a href="#havok-finish">14</a> 推进物理时钟。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>收尾后，如果这一帧还有子步，就回到积分，再做一轮检测和求解。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>整步的宽筛、窄筛做完，接着推进物理时钟。下一次世界步才再走一轮碰撞检测。</td>
                                 </tr>
                                 <tr id="havok-finish" role="row" class="tick-boundary">
                                     <td class="tick-number" role="cell"><span>14</span></td>
                                     <th class="tick-action" scope="row" role="rowheader">把这一回的结果交回去</th>
-                                    <td class="tick-body" role="cell">同上。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Chaos</b>完成本次更新，把物理结果交给外部读取。</td>
+                                    <td class="tick-body" role="cell"><b class="engine-tag" aria-hidden="true">Havok</b>推进物理时钟，按条件通知步进结束。同步调用返回后，就能从世界读取新位姿。</td>
                                 </tr>
                             </tbody>
                         </table>
+                        <h4 id="shape-pair-paths">第 06 步拿到两个形状，接下来怎么算？</h4>
+                        <p>宽筛只知道两个包围盒有重叠。窄筛再读碰撞形状的类型。画面上同样是个箱子，碰撞体可以登记为原生盒子，也可以导入成八个顶点的凸包。下表取普通离散接触，Havok 取 2013.2 桌面版标准注册配置。</p>
+                        <table class="chaos-solver-compare shape-compare" aria-labelledby="shape-pair-paths">
+                        <thead><tr><th scope="col">碰撞形状</th><th scope="col">Chaos · UE 5.8</th><th scope="col">Havok · 2013.2 离散</th></tr></thead><tbody>
+                        <tr><th scope="row">盒子 × 盒子</th><td><b class="engine-tag" aria-hidden="true">Chaos</b>识别为 <code>BoxBox</code>。要生成多点接触时，转给通用凸体算法，用 GJK 找接触方向，再按接触面裁剪出接触点。只求单点时也走 GJK。</td><td><b class="engine-tag" aria-hidden="true">Havok</b>有专用盒盒检测器。检查两盒各 3 个面法线方向，再查两组棱方向叉乘给出的最多 9 个方向。遇到分离轴就能排除碰撞，否则按面或棱生成接触。</td></tr>
+                        <tr><th scope="row">球 × 球</th><td><b class="engine-tag" aria-hidden="true">Chaos</b>直接算两球心距离，减去两个半径。两球半径都是 10 cm，球心相距 18 cm，表面间距就是 −2 cm。</td><td><b class="engine-tag" aria-hidden="true">Havok</b>有专用球球检测器，用同一条距离公式。球心连线给出接触法线，两个球已经压入多少也同时得到了。</td></tr>
+                        <tr><th scope="row">球 × 盒子</th><td><b class="engine-tag" aria-hidden="true">Chaos</b>单独处理球盒。把球心换到盒子的局部坐标，求球心到盒面带正负号的距离，再减去球半径。</td><td><b class="engine-tag" aria-hidden="true">Havok</b>有专用球盒检测器。球心在盒外就找盒上最近点，球心在盒内就取最近的面，据此给出法线和间距。计算会计入形状的碰撞半径。</td></tr>
+                        <tr><th scope="row">胶囊 × 胶囊</th><td><b class="engine-tag" aria-hidden="true">Chaos</b>先找两条中心线段的最近点，用点间距离减去两个半径。生成多点接触时，还会根据两条轴的姿态决定是否补点。</td><td><b class="engine-tag" aria-hidden="true">Havok</b>有专用胶囊检测器。它用两条中心线段和半径求接触，能保留多个接触点。</td></tr>
+                        <tr><th scope="row">凸包 × 凸包</th><td><b class="engine-tag" aria-hidden="true">Chaos</b>用 GJK 查两凸体的接触。需要进一步求穿透时才可能进 EPA。需要多点接触时再根据接触面生成点。</td><td><b class="engine-tag" aria-hidden="true">Havok</b>普通凸包对走通用 GSK 路径，利用凸体的支持点找最近特征、维护接触。即使凸包只有 8 个顶点，分派时看的仍是它登记的形状类型。</td></tr>
+                        </tbody></table>
                         <details class="tick-sources">
-                            <summary>对照 Havok Physics2012 源码</summary>
+                            <summary>核对步进顺序和形状分派的源码</summary>
                             <ul>
                                 <li><a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L348-L371">单线程离散步进</a>依次走 <code>integrate</code>、<code>collide</code>、<code>advanceTime</code>。</li>
                                 <li><a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L557-L676">积分与活动岛</a>中可以看到求解小步的时长、动作更新、逐岛求解和休眠标记。</li>
                                 <li><a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/Constraint/Setup/hkpConstraintSolverSetup.cpp#L444-L480">岛内求解</a>先读速度、组装约束，再算冲量、写回并推进位姿。<a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L486-L546">碰撞检测</a>随后宽筛、窄筛。</li>
+                                <li>Havok 的连续模式单独处理碰撞时刻。<a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/Continuous/hkpContinuousSimulation.cpp#L394">连续模式的 advanceTime</a>。</li>
+                                <li>Havok 的<a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Collide/Dispatch/hkpAgentRegisterUtil.cpp#L121-L171">形状分派注册表</a>列出了通用凸体和各专用检测器。<a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Collide/BoxBox/hkpBoxBoxCollisionDetection.cpp#L751-L891">盒子对盒子的分离轴</a> · <a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Collide/Agent/ConvexAgent/SphereBox/hkpSphereBoxAgent.cpp#L70-L116">球对盒子的最近点</a>。</li>
+                                <li>UE 5.8 的<a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/CollisionResolution.cpp#L1168-L1224">形状对分派</a>决定这对碰撞体的入口。<a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/CollisionResolution.cpp#L377-L392">盒子的单点与多点分支</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/CollisionOneShotManifolds.cpp#L250-L259">盒盒转入通用凸体</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/CollisionOneShotManifolds.cpp#L838-L855">用 GJK 找初始接触</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/CollisionOneShotManifoldsMiscShapes.cpp">球和胶囊的多点接触</a>。Epic 的源码链接需要 Unreal Engine 仓库权限。</li>
                             </ul>
                         </details>
                     </div>
