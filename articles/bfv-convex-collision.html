@@ -25,7 +25,14 @@
             [data-island-demo] .trace-key .contact-sample { border-top-style: dashed; }
             [data-island-demo] .trace-key .wave-sample { width: 10px; height: 10px; border: 2px solid #efe2b6; border-radius: 50%; }
         </style>
-        <link rel="stylesheet" href="chaos-tick-flow.css"> 
+        <link rel="stylesheet" href="chaos-tick-flow.css">
+        <style>
+            #epa-demo [hidden] { display: none; }
+            #epa-demo button[aria-pressed="true"] { border-color: var(--accent); color: var(--heading); background: var(--tint); }
+            #eTravelBar label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; }
+            #eTravelValue { font-variant-numeric: tabular-nums; }
+            .chaos-solver-compare .step-eq { display: block; margin-top: .3em; white-space: normal; overflow-wrap: anywhere; }
+        </style>
     </head>     
     <body> 
         <header class="top"> 
@@ -601,46 +608,55 @@ return CONTACT, depth = minOverlap, contact normal = normal</code></pre>
                             <p class="answer"><strong>答案</strong>　选 b₁。差集的这条支撑边是 A 的右边整体减去 b₁，b₂ 可剔除。</p> 
                         </details>                         
                     </section>                     
-                    <h3 id="epa">白三角形圈住原点以后，EPA 怎么算 B 还要挪多远？</h3> 
-                    <p id="epa-goal">P1、P2、P3 连成的白三角形圈住了原点。到这里，GJK 已经知道蓝色 A 和橙色 B 压在一起了。现在固定 A，让 B 保持朝向。<b>朝哪边挪 B，能用最短的距离让两块刚好贴住？</b></p> 
-                    <p>看标着&ldquo;差集&rdquo;的那幅图，手机上是下面那幅。这里的坐标可以直接读成 B 的挪法。比如 a − b = (0.5, 0)，把 B 向右挪半厘米，B 上的 b 就和 A 上的 a 重合。原点 (0, 0) 表示 B 还没挪。只要位移的终点还在灰色区域里面，两块就还有重叠。走到灰边上，两块就刚好接触。我们要找的是<b>从原点到灰边最短的那根箭头</b>。图里提前画出了灰边，方便用眼睛核对。EPA 手里只有那个白三角形。</p> 
-                    <ol id="epa-steps"> 
-                        <li> 
+                    <h3 id="epa">白三角形圈住原点以后，EPA 怎么算 B 还要挪多远？</h3>
+                    <p id="epa-goal">蓝色 A 固定，橙色 B 压着它。<b>把 B 往哪边挪、挪多远，两块才刚好松开？</b>先看实物图里的斜纹。拖动“试挪距离”，看 B 沿箭头走一遍，再点“下一次试挪”。右边的图用同一根箭头记录 B 的位移，手机上这幅图在下方。</p>
+                    <figure id="epa-demo">
+                        <div class="stage">
+                            <div class="bar" role="group" aria-label="选择 EPA 看法">
+                                <button type="button" id="eTrialMode" aria-pressed="true">试挪 B</button>
+                                <button type="button" id="eTraceMode" aria-pressed="false">逐步看算法</button>
+                            </div>
+                            <canvas id="cEpa" height="440" aria-label="EPA 的二维演示。实物图画出蓝色 A 和橙色 B。差集图用白线画出已找到的边，用灰色虚线画出完整边界。试挪时斜纹标出重叠，放大圈显示两块相遇的位置。"></canvas>
+                            <div class="bar">
+                                <button id="ePrev">上一次试挪</button>
+                                <button id="eStep">下一次试挪</button>
+                                <button id="ePush" disabled="">把 B 推到刚好接触</button>
+                            </div>
+                            <div class="bar" id="eTravelBar">
+                                <label>试挪距离 <input id="eTravel" type="range" min="0" max="100" value="100" step="1"> <span id="eTravelValue"></span></label>
+                            </div>
+                            <details class="epa-tools">
+                                <summary>换姿势、回看 GJK 或直接看结果</summary>
+                                <div class="bar">
+                                    <button id="eExample">摆成相交的例子</button>
+                                    <button id="eReset">从 P1 开始</button>
+                                    <button id="eRun">直接看结果</button>
+                                    <label>旋转 B
+                                        <input id="eRot" type="range" min="0" max="360" step="1" value="20" aria-valuetext="20 度">
+                                        <span id="eRotValue" aria-hidden="true">20°</span>
+                                    </label>
+                                </div>
+                            </details>
+                            <div class="readout" id="eOut" aria-live="polite"></div>
+                            <p id="epaReading"></p>
+                        </div>
+                        <figcaption>图 2d &middot; 每一轮都从同一个起点试挪 B。想看白边怎样接到新点 W 上，可切到“逐步看算法”。拖动 B 或旋转它，两种看法都会重新计算。</figcaption>
+                    </figure>
+
+                    <p>看标着&ldquo;差集&rdquo;的那幅图，手机上是下面那幅。这里的坐标可以直接读成 B 的挪法。比如 a − b = (0.5, 0)，把 B 向右挪半厘米，B 上的 b 就和 A 上的 a 重合。原点 (0, 0) 表示 B 还没挪。只要位移的终点还在灰色区域里面，两块就还有重叠。走到灰边上，两块就刚好接触。我们要找的是<b>从原点到灰边最短的那根箭头</b>。图里提前画出了灰边，方便用眼睛核对。EPA 手里只有那个白三角形。</p>
+                    <ol id="epa-steps">
+                        <li>
                             <b>先量最近的白边。</b> 在图里的相交例子中，从原点朝左下走 0.52 cm，就碰到白三角形的一条边。看看那条边的外面，还有一片灰色。要是现在就把 B 这么挪，两块还压在一起。
-                        </li>                         
-                        <li> 
+                        </li>
+                        <li>
                             <b>补上白边漏掉的那一块。</b> 顺着刚才那根垂直白边的箭头朝外看。和找 P1 时一样，从 A 和 B 各挑一个角相减，得到这个方向上最靠外的点 W。这次 W 落在白边外面。擦掉这条白边，把它的两头分别连到 W，白三角形就变成了四边形。画这些线时，实物图里的 B 一直停在原地。
-                        </li>                         
-                        <li> 
+                        </li>
+                        <li>
                             <b>再量一遍，看看 B 挪这么远够不够。</b> 补完上一块，所有白边里最近的那条离原点 0.80 cm。想象把一把直尺贴在这条白边上。沿绿箭头朝外找，最靠外的点 W 还超出尺子 0.19 cm。说明白边外面还有灰色，B 照着箭头挪 0.80 cm，仍会压着 A。把 W 连进白轮廓，再从所有白边里挑最近的。这回最近的边在右上方，离原点 0.93 cm。把尺子贴到这条边上，连最靠外的点也只到尺子这里。最近的白边已经碰到灰边，可以停了。
-                        </li>                         
-                    </ol>                     
-                    <p>这个例子算到第三轮，箭头指向右上方。点&ldquo;把 B 推到刚好接触&rdquo;，B 会向右挪约 0.92 cm、向上挪约 0.14 cm，总共约 0.93 cm。看实物图，两块原来叠在一起的地方刚好松开，边上还碰着。</p> 
-                    <figure id="epa-demo"> 
-                        <div class="stage"> 
-                            <canvas id="cEpa" height="440" aria-label="EPA 的二维演示。实物图画出蓝色 A 和橙色 B。差集图用白线画出已找到的边，用灰色虚线画出完整边界。按下一步查看每次变化和读数。"></canvas>                             
-                            <div class="bar"> 
-                                <button id="ePrev">上一步</button>                                 
-                                <button id="eStep">下一步</button>                                 
-                                <button id="ePush" disabled="">把 B 推到刚好接触</button>                                 
-                            </div>                             
-                            <details class="epa-tools"> 
-                                <summary>换姿势、回看 GJK 或直接看结果</summary>                                 
-                                <div class="bar"> 
-                                    <button id="eExample">摆成相交的例子</button>                                     
-                                    <button id="eReset">从 P1 开始</button>                                     
-                                    <button id="eRun">直接看结果</button>                                     
-                                    <label>旋转 B 
-                                        <input id="eRot" type="range" min="0" max="360" step="1" value="20" aria-valuetext="20 度"> 
-                                        <span id="eRotValue" aria-hidden="true">20°</span> 
-                                    </label>                                     
-                                </div>                                 
-                            </details>                             
-                            <div class="readout" id="eOut" aria-live="polite"></div>                             
-                            <p id="epaReading"></p> 
-                        </div>                         
-                        <figcaption>图 2d &middot; 白线连着 EPA 已经找到的点，灰虚线是完整的差集轮廓。上面的数值取自相交预设，拖动 B 后，图会按新位置重算。</figcaption>                         
-                    </figure>                     
+                        </li>
+                    </ol>
+                    <p>这个例子算到第三轮，箭头指向右上方。点&ldquo;把 B 推到刚好接触&rdquo;，B 会向右挪约 0.92 cm、向上挪约 0.14 cm，总共约 0.93 cm。看实物图，两块原来叠在一起的地方刚好松开，边上还碰着。</p>
+
                     <h4 id="epa-relative">为什么图里只推 B？两块都能动呢？</h4> 
                     <ol> 
                         <li> 
@@ -1311,23 +1327,26 @@ if (wdist &gt; EPA_ACCURACY)</code></pre>
                         <li><b>找到地面接触。</b>更新运动学目标和已有约束，然后更新空间加速结构。宽筛找可能碰撞的物体，窄筛算出箱底和地面的接触。</li>
                         <li><b>把接触放进岛里。</b>接触和关节一起建约束图、分岛。两种求解器到这里走的是同一段代码，从下表第一行开始对同一个接触做不同的事。</li>
                     </ol>
-                    <p>假设地面高度为 0，箱底原来在 <strong>+1 cm</strong>，向下速度为 <strong>−300 cm/s</strong>。步长 0.01 s，预测箱底就到了 <strong>−2 cm</strong>。下面只看竖直平移，地面固定、没有回弹，每阶段都充分修正。</p>
+                    <p>取向上为正，地面高度为 0。箱子质量 <var>m</var> = 2 kg，只做竖直平移。箱底起点 <var>x</var> = +1 cm，积分后的速度 <var>v</var> = −300 cm/s，步长 <var>dt</var> = 0.01 s。假设没有回弹，每个阶段都充分修正。</p>
+                    <p id="chaos-contact-formulas"><b>03 先预测，09 再处理接触。</b>两种算法都先算箱底的预测高度 <code>p = x + v × dt = 1 + (−300) × 0.01 = −2 cm</code>。负号表示箱底低于地面 2 cm。下面每一列从这个位置独立往下算。</p>
                     <div class="tick-chart">
                         <table class="chaos-solver-compare" aria-labelledby="chaos-solvers">
                             <thead><tr><th scope="col">岛内求解</th><th scope="col">GBF-PBD</th><th scope="col">Quasi-PBD</th></tr></thead>
                             <tbody>
-                                <tr><th scope="row">第一阶段</th><td><b>先修速度。</b>地面冲量把速度从 −300 修到 0 cm/s。速度增加了 300 cm/s，预测位置也跟着改 <code>Δv × dt</code>，箱底从 −2 cm 移到 +1 cm。</td><td><b>先修位置。</b>箱底穿入 2 cm，沿地面法线往上推 2 cm，预测箱底从 −2 cm 回到 0 cm。</td></tr>
-                                <tr><th scope="row">两阶段之间</th><td>用修正后的位置更新速度。箱底起点和现在都是 +1 cm，净位移为 0，速度也是 0。</td><td>同样用位移更新速度。箱底从 +1 cm 到 0 cm，净位移为 −1 cm，除以 0.01 s，仍有 <strong>−100 cm/s</strong> 的向下速度。</td></tr>
-                                <tr><th scope="row">第二阶段</th><td><b>检查剩余穿透。</b><code>PushOut</code> 按更新后的接触做修正。本例箱底已经高于地面，剩余穿透为 0。</td><td><b>再修速度。</b>地面接触把剩下的 −100 cm/s 修到 0。箱底停在地面，下一步从这里开始。</td></tr>
+                                <tr><th scope="row">第一阶段</th><td><b>先修速度。</b>地面让箱子停住，目标速度是 0。<code class="step-eq">Δv = 0 − (−300) = +300 cm/s</code>这份速度变化也会改预测位置。<code class="step-eq">p₁ = p + Δv × dt</code><code class="step-eq">= −2 + 300 × 0.01 = +1 cm</code></td><td><b>先修位置。</b>地面在 0，箱底低于地面多少，就向上补多少。<code class="step-eq">Δp = max(0, 0 − p) = +2 cm</code><code class="step-eq">p₁ = p + Δp = 0 cm</code></td></tr>
+                                <tr><th scope="row">两阶段之间</th><td>用这一步实际走过的距离算回速度。起点和修正后的位置都是 +1 cm。<code class="step-eq">v₁ = (p₁ − x) / dt</code><code class="step-eq">= (1 − 1) / 0.01 = 0 cm/s</code></td><td>用同一条公式。箱底从 +1 cm 落到 0 cm，实际还是向下走了 1 cm。<code class="step-eq">v₁ = (p₁ − x) / dt</code><code class="step-eq">= (0 − 1) / 0.01 = −100 cm/s</code></td></tr>
+                                <tr><th scope="row">第二阶段</th><td><b>检查剩余穿透。</b><code>PushOut</code> 再看箱底有没有埋进地里。现在箱底高于地面，本例不用再推。<code class="step-eq">剩余深度 = max(0, 0 − p₁) = 0 cm</code></td><td><b>再修速度。</b>位置已经回到地面，速度还朝下。地面再补一个向上的冲量。<code class="step-eq">Δv = 0 − (−100) = +100 cm/s</code><code class="step-eq">v₂ = v₁ + Δv = 0 cm/s</code>箱底留在 0 cm。</td></tr>
                             </tbody>
                         </table>
-                        <p>GBF 第一阶段里的 <code>Δv × dt</code> 解释了为什么算冲量时位置也动。两列的 +1 cm 和 0 cm 是这组简化条件下的手算结果。每个阶段都可以迭代多次，每次修多少取决于接触、刚度和迭代设置。</p>
+                        <p><b>地面给了多大的冲量？</b>在这个固定地面、只看竖直速度的例子里，法向冲量 <code>J = m × Δv</code>，向上为正。换成米和秒，GBF 第一阶段是 <code>2 × 3 = 6 N·s</code>。Quasi 先推位置，那 2 cm 已经给速度带来 <code>0.02 / 0.01 = +2 m/s</code> 的变化，速度阶段只需补 <code>2 × 1 = 2 N·s</code>。两条路径最终都让箱子从向下 3 m/s 变为静止。</p>
+                        <p>两列的 +1 cm 和 0 cm 是这组简化条件下的手算结果。每个阶段都可以迭代多次，每次修多少取决于接触、刚度和迭代设置。</p>
                         <p><b>最后写回。</b>4.27.2 再处理休眠、停用和破碎簇，把修好的位置和朝向写回。下一子步从这里接着走。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDRigidsEvolutionGBF.cpp#L189-L367">4.27.2 从检测、分岛到写回的调用顺序</a>。</p>
                         <details class="tick-sources">
                             <summary>对照两种求解器的源码和版本</summary>
                             <ul>
                                 <li>UE 4.27.2 在同一个接触求解入口分流。第一阶段分别调用 <code>ApplyContactManifold</code> 和 <code>SolvePosition</code>，第二阶段分别调用 <code>ApplyPushOutManifold</code> 和 <code>SolveVelocity</code>。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L247-L261">第一阶段</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L343-L375">第二阶段</a>。</li>
                                 <li>GBF 用速度增量修预测位姿，两阶段之间再从位移更新速度。<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/Collision/CollisionSolver.cpp#L631-L644">GBF 的位姿修正</a> · <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDRigidsEvolutionGBF.cpp#L274-L295">岛内调用顺序</a> · <a href="https://graphics.stanford.edu/papers/rigid_bodies-sig03/">原论文《Nonconvex Rigid Bodies with Stacking》</a>。</li>
+                                <li>法向误差怎样变成位置或速度修正，可分别对照 <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/Collision/PBDCollisionSolver.cpp#L94-L119">Quasi 的位置阶段</a>、<a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/Collision/PBDCollisionSolver.cpp#L198-L265">Quasi 的速度阶段</a>和 <a href="https://github.com/EpicGames/UnrealEngine/blob/5.8.0-release/Engine/Source/Runtime/Experimental/Chaos/Public/Chaos/Evolution/SolverBody.h#L142-L150">5.8 从位移修正更新速度</a>。</li>
                                 <li>默认值可对照 <a href="https://github.com/EpicGames/UnrealEngine/blob/4.27.2-release/Engine/Source/Runtime/Experimental/Chaos/Private/PBDRigidsSolver.cpp#L143-L144">4.27.2</a> 和 <a href="https://github.com/EpicGames/UnrealEngine/blob/5.0.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/PBDRigidsSolver.cpp#L178-L180">5.0.0</a>。5.0.0 仍保留 GBF 枚举，但它的旧接触分支已加上 <code>ensure(false)</code> 诊断，因此上表取两条路径均有实现的 4.27.2。Epic 源码链接需有 Unreal Engine 仓库访问权限。<a href="https://github.com/EpicGames/UnrealEngine/blob/5.0.0-release/Engine/Source/Runtime/Experimental/Chaos/Private/Chaos/PBDCollisionConstraintsContact.cpp#L248-L259">5.0.0 的旧接触分支</a>。</li>
                             </ul>
                         </details>
@@ -1418,7 +1437,7 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                                         <code>BuildGroups</code> 把清醒且有约束的岛装进求解组。单线程的 
                                         <code>SolveSerial</code> 依次处理各组。换成 8 个 worker，8 摞互不相碰的箱子可以分到不同组同时算，小岛也可以合在一组。若 8 摞全连成一个大岛，
                                         <code>BuildGroups</code> 会把它整个放进一组。读入和写回可以拆成多个任务。这份 UE 5.8 源码默认关闭组内约束着色，中央的约束迭代通常由一个任务顺序执行。
-                                        <a href="#chaos-jobs">组内何时也能并行</a>。这里的 UE 5.8 用的也是先修位置、再修速度的顺序。早期 GBF 两轮各做什么，可以看<a href="#chaos-solvers">上面的并排对照</a>。只看竖直方向，取向上为正。箱底原来离地 1 cm，
+                                        <a href="#chaos-jobs">组内何时也能并行</a>。这里的 UE 5.8 用的也是先修位置、再修速度的顺序。早期 GBF 两轮各做什么，可以看<a href="#chaos-solvers">上面的并排对照</a>。<a href="#chaos-contact-formulas">对照两种求解器的公式</a>。只看竖直方向，取向上为正。箱底原来离地 1 cm，
                                         <a href="#chaos-substep">03</a> 算出的速度是 −300 cm/s，步长是 0.01 s。箱底的预测高度是 1 + (−300) × 0.01 = −2 cm。09 接着处理这 2 cm 穿透，下面假设地面固定、没有反弹，而且本步能消除全部穿透。
                                         <ol class="tick-solver"> 
                                             <li>
@@ -1431,11 +1450,11 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                                             </li>                                             
                                             <li>
                                                 <b>把位移修正反映到速度</b>
-                                                <span>假设这 2 cm 都计入速度，则速度改变量为 +2 / 0.01 = +200 cm/s。加到原来的 −300 cm/s 上，得到 −100 cm/s，箱子仍有向下的速度。若有一部分修正只用于消除位置误差，Chaos 会先扣除这部分。</span>
+                                                <span>假设这 2 cm 都计入速度，则速度改变量为 +2 / 0.01 = +200 cm/s。加到原来的 −300 cm/s 上，得到 −100 cm/s，箱子仍有向下的速度。UE 5.8 实际用 <code>v₁ = v + (Δp − c) / dt</code>。<var>c</var> 是只用来消除位置误差的那部分位移。这里取 <var>c</var> = 0，结果正好是 −100 cm/s。</span>
                                             </li>                                             
                                             <li>
                                                 <b>再循环修速度</b>
-                                                <span>地面给箱子向上的推力。求解器把这一下推力随时间累积的效果叫作&ldquo;接触冲量&rdquo;。箱子撞地前是 −300 cm/s，上一步修位置已经让它变成 −100 cm/s。若恢复系数为 0，速度求解再补 +100 cm/s，箱子恰好停住。换成球，仍以 −300 cm/s 撞上固定地面，假设球和地面的有效恢复系数是 0.5，撞击也超过反弹门槛，目标就是 +150 cm/s。从同样的 −100 cm/s 算起，这一轮要补 +250 cm/s。球带着向上的速度进入下一小步。</span>
+                                                <span>地面给箱子向上的推力。求解器把这一下推力随时间累积的效果叫作&ldquo;接触冲量&rdquo;。箱子撞地前是 −300 cm/s，上一步修位置已经让它变成 −100 cm/s。若恢复系数为 0，速度求解再补 +100 cm/s，箱子恰好停住。换成球，仍以 −300 cm/s 撞上固定地面，假设球和地面的有效恢复系数是 0.5，撞击也超过反弹门槛，目标就是 <code>v目标 = −e × v撞前 = −0.5 × (−300) = +150 cm/s</code>，其中 <var>e</var> 是恢复系数。从同样的 −100 cm/s 算起，这一轮要补 +250 cm/s。球带着向上的速度进入下一小步。</span>
                                             </li>                                             
                                             <li>
                                                 <b>按需投影</b>
@@ -2433,6 +2452,16 @@ function gjk(A,B,warmIds){
   window.addEventListener('resize',()=>{S.fit();updatePose()});updatePose();
 })();
 
+const ccw=P=>{let a=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y});return a>0?P:P.slice().reverse()};
+function clip(subj,clipP){ // Sutherland-Hodgman, both convex CCW
+  let out=subj;const C2=ccw(clipP);
+  for(let i=0;i<C2.length&&out.length;i++){const a=C2[i],b=C2[(i+1)%C2.length];const inside=p=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0;const inp=out;out=[];
+    for(let k=0;k<inp.length;k++){const p=inp[k],q=inp[(k+1)%inp.length];const pi=inside(p),qi=inside(q);
+      if(pi)out.push(p);if(pi!==qi){const d1=(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x),d2=(b.x-a.x)*(q.y-a.y)-(b.y-a.y)*(q.x-a.x);const t=d1/(d1-d2);out.push(add(p,mul(sub(q,p),t)))}}}
+  return out}
+function segClosest(p,a,b){const ab=sub(b,a);const t=Math.max(0,Math.min(1,dot(sub(p,a),ab)/Math.max(dot(ab,ab),1e-12)));return add(a,mul(ab,t))}
+function closestPair(A,B){let best=null;const test=(P,Q,swap)=>{for(const p of P)for(let i=0;i<Q.length;i++){const q=segClosest(p,Q[i],Q[(i+1)%Q.length]);const d=len(sub(p,q));if(!best||d<best.d)best=swap?{a:q,b:p,d}:{a:p,b:q,d}}};test(A,B,false);test(B,A,true);return best}
+
 // ---------- Figure 2c: 2D origin, with the witness pair ----------
 (function(){
   const cv=document.getElementById('cO2'),g=cv.getContext('2d'),S=setup(cv),out=document.getElementById('o2Out');
@@ -2441,15 +2470,6 @@ function gjk(A,B,warmIds){
   const toR=p=>{const v=view();return V(v.half*1.5+p.x*v.sc*0.85,S.h*0.5-p.y*v.sc*0.85)};
   const toWorld=(x,y,force)=>{const v=view();if(x>v.half&&!force)return null;return V((x-v.half*0.5)/v.sc,(S.h*0.5-y)/v.sc)};
   const hull=pts=>{pts=pts.slice().sort((a,b)=>a.x-b.x||a.y-b.y);const cr=(o,a,b)=>(a.x-o.x)*(b.y-o.y)-(a.y-o.y)*(b.x-o.x);const lo=[],up=[];for(const p of pts){while(lo.length>=2&&cr(lo[lo.length-2],lo[lo.length-1],p)<=0)lo.pop();lo.push(p)}for(const p of pts.slice().reverse()){while(up.length>=2&&cr(up[up.length-2],up[up.length-1],p)<=0)up.pop();up.push(p)}return lo.slice(0,-1).concat(up.slice(0,-1))};
-  const ccw=P=>{let a=0;P.forEach((p,i)=>{const q=P[(i+1)%P.length];a+=p.x*q.y-q.x*p.y});return a>0?P:P.slice().reverse()};
-  function clip(subj,clipP){ // Sutherland-Hodgman, both convex CCW
-    let out=subj;const C2=ccw(clipP);
-    for(let i=0;i<C2.length&&out.length;i++){const a=C2[i],b=C2[(i+1)%C2.length];const inside=p=>(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x)>=0;const inp=out;out=[];
-      for(let k=0;k<inp.length;k++){const p=inp[k],q=inp[(k+1)%inp.length];const pi=inside(p),qi=inside(q);
-        if(pi)out.push(p);if(pi!==qi){const d1=(b.x-a.x)*(p.y-a.y)-(b.y-a.y)*(p.x-a.x),d2=(b.x-a.x)*(q.y-a.y)-(b.y-a.y)*(q.x-a.x);const t=d1/(d1-d2);out.push(add(p,mul(sub(q,p),t)))}}}
-    return out}
-  function segClosest(p,a,b){const ab=sub(b,a);const t=Math.max(0,Math.min(1,dot(sub(p,a),ab)/Math.max(dot(ab,ab),1e-12)));return add(a,mul(ab,t))}
-  function closestPair(A,B){let best=null;const test=(P,Q,swap)=>{for(const p of P)for(let i=0;i<Q.length;i++){const q=segClosest(p,Q[i],Q[(i+1)%Q.length]);const d=len(sub(p,q));if(!best||d<best.d)best=swap?{a:q,b:p,d}:{a:p,b:q,d}}};test(A,B,false);test(B,A,true);return best}
   function arrow(p0,p1,col){g.strokeStyle=col;g.fillStyle=col;g.lineWidth=2.5;g.beginPath();g.moveTo(p0.x,p0.y);g.lineTo(p1.x,p1.y);g.stroke();const d=nrm(sub(p1,p0)),n=V(-d.y,d.x);g.beginPath();g.moveTo(p1.x,p1.y);g.lineTo(p1.x-d.x*10+n.x*5,p1.y-d.y*10+n.y*5);g.lineTo(p1.x-d.x*10-n.x*5,p1.y-d.y*10-n.y*5);g.closePath();g.fill()}
   function draw(){
     const v=view(),A=polyA(),B=polyB();g.setTransform(S.dpr,0,0,S.dpr,0,0);g.clearRect(0,0,v.W,S.h);
@@ -2653,10 +2673,15 @@ function epaWalk(A,B) {
     const right=V((stacked?0:w)+w/2-(x0+x1)*sr/2,(stacked?h:0)+h/2+16+(y0+y1)*sr/2);
     return {width,w,h,left:V(w*0.44,h*0.53),right,stacked,sl:Math.min(w/8.2,(h-50)/5.8),sr};
   }
+  let dragPreviewOffset=origin;
   function toWorld(x,y,force){
     const v=view();
     if(!force&&(x>v.w||y>v.h)) return null;
-    return V((x-v.left.x)/v.sl,(v.left.y-y)/v.sl);
+    if(!force){
+      const frame=trialMode && walk.frames[trialFrames[currentTrialIndex()]];
+      dragPreviewOffset=frame?mul(frame.edge.n,frame.edge.d*Number(travel.value)/100):origin;
+    }
+    return sub(V((x-v.left.x)/v.sl,(v.left.y-y)/v.sl),dragPreviewOffset);
   }
   function segment(a,b,color,width=1,dash=[]){
     g.strokeStyle=color;g.lineWidth=width;g.setLineDash(dash);g.beginPath();
@@ -2673,11 +2698,128 @@ function epaWalk(A,B) {
     g.fillStyle=color;g.beginPath();g.arc(p.x,p.y,4,0,2*Math.PI);g.fill();
     if(label) g.fillText(label,p.x+7,p.y-7);
   }
+  const travel = byId('eTravel');
+  const trialButton = byId('eTrialMode'), traceButton = byId('eTraceMode');
+  let trialMode = true;
+  let trialFrames = [];
+
+  function currentTrialIndex() {
+    return Math.max(0, (walk.frames[k]?.round || 1) - 1);
+  }
+  function selectTrial(index) {
+    k = trialFrames[index];
+    travel.value = 100;
+    draw();
+  }
+  trialButton.onclick = () => { trialMode = true; seedStep = -1; draw(); };
+  traceButton.onclick = () => { trialMode = false; draw(); };
+  travel.oninput = () => draw();
+
+  function drawPhysicalPair(map, moved, overlap) {
+    drawPoly(g,A,map,hexA(C.a,0.23),C.a,2);
+    drawPoly(g,moved,map,hexA(C.b,0.22),C.b,2);
+    if (overlap.length < 3) return;
+    g.save();
+    drawPoly(g,overlap,map,hexA(C.bad,0.60),C.head,1);
+    g.clip();
+    const points=overlap.map(map);
+    const xs=points.map(p=>p.x), ys=points.map(p=>p.y);
+    const top=Math.min(...ys), bottom=Math.max(...ys), height=bottom-top;
+    for (let x=Math.min(...xs)-height; x<=Math.max(...xs); x+=6) {
+      segment(V(x, bottom), V(x+height, top), C.head, 1);
+    }
+    g.restore();
+  }
+
+  function drawTrial(v,left,right) {
+    const index=currentTrialIndex(), frame=walk.frames[trialFrames[index]];
+    const fraction=Number(travel.value)/100;
+    const {edge,hit}=frame;
+    const done=frame.phase==='done', shift=mul(edge.n,edge.d*fraction);
+    const moved=B.map(p=>add(p,shift)), overlap=clip(ccw(A),moved);
+    const touching=done && fraction===1;
+    const focus=touching ? closestPair(A,moved).a :
+      (overlap.length ? mul(overlap.reduce((sum,p)=>add(sum,p),origin),1/overlap.length) : closestPair(A,moved).a);
+    const at=left(focus), rx=v.stacked?0:v.w, ry=v.stacked?v.h:0;
+    const distance=measure('d',edge.d).text, travelled=measure('d',edge.d*fraction).text;
+    const center=V(pose.bx,pose.by);
+    prev.disabled=index===0; next.disabled=index===trialFrames.length-1;
+    push.disabled=!touching; reset.disabled=!sampled.length; run.disabled=done && fraction===1;
+
+    g.font='bold 15px '+css('--sans');g.fillStyle=C.head;
+    g.fillText('实物 · 试着挪 B',12,23);
+    g.fillText('同一根箭头 · 从原点出发',rx+12,ry+23);
+    g.font='12px '+css('--sans');g.fillStyle=C.muted;
+    g.fillText('虚线是 B 的起点，斜纹是还压着的地方',12,44);
+    g.fillText('白线是已找到的边，灰虚线是真实边界',rx+12,ry+44);
+    if(v.stacked) segment(V(0,v.h),V(v.width,v.h),C.line);
+    else segment(V(v.w,0),V(v.w,S.h),C.line);
+
+    g.save();
+    g.beginPath();g.rect(0,48,v.w,v.h-48);g.clip();
+    g.setLineDash([4,4]);drawPoly(g,B,left,null,C.muted,1.5);g.setLineDash([]);
+    drawPhysicalPair(left,moved,overlap);
+    g.font='bold 15px '+css('--sans');g.fillStyle=C.a;
+    const labelA=left(mul(A.reduce((sum,p)=>add(sum,p),origin),1/A.length));
+    g.fillText('A',labelA.x-8,labelA.y-8);
+    const labelB=left(add(center,shift));g.fillStyle=C.b;g.fillText('B',labelB.x+4,labelB.y-10);
+    if(fraction>0) arrow(left(center),labelB,C.ok);
+    const radius=Math.min(37,v.h*0.135), lens=V(radius+14,v.h-radius-22);
+    segment(at,lens,C.muted,1,[2,3]);
+    g.beginPath();g.arc(at.x,at.y,7,0,Math.PI*2);g.strokeStyle=C.head;g.lineWidth=1;g.stroke();
+    g.save();g.beginPath();g.arc(lens.x,lens.y,radius,0,Math.PI*2);g.clip();
+    g.fillStyle=css('--rail');g.fillRect(lens.x-radius,lens.y-radius,2*radius,2*radius);
+    const zoom=p=>{const offset=sub(left(p),at);return add(lens,mul(offset,4))};
+    drawPhysicalPair(zoom,moved,overlap);
+    if(touching) mark(lens,C.ok);
+    g.restore();
+    g.beginPath();g.arc(lens.x,lens.y,radius,0,Math.PI*2);g.strokeStyle=C.muted;g.lineWidth=1;g.stroke();
+    g.font='12px '+css('--sans');g.fillStyle=C.head;
+    g.fillText(touching?'接触处 ×4':'重叠处 ×4',12,v.h-5);
+    g.restore();
+
+    g.setLineDash([5,4]);drawPoly(g,outline,right,hexA(C.mink,0.07),C.muted,1.6);g.setLineDash([]);
+    drawPoly(g,frame.poly,right,hexA(C.head,0.05),C.head,1.6);
+    const foot=right(mul(edge.n,edge.d)), o=right(origin), w=right(hit.w);
+    segment(right(edge.a),right(edge.b),C.ok,3);
+    segment(o,foot,C.ok,1,[3,3]);
+    if (fraction>0) arrow(o,right(shift),C.ok);
+    mark(right(shift),C.ok);
+    const bounds={x:rx+4,y:ry+48,w:v.w-8,h:v.h-53};
+    const occupied=[{x:o.x-9,y:o.y-9,w:18,h:18}];
+    const beyond=frame.h-edge.d;
+    if(!done) {
+      const projected=right(sub(hit.w,mul(edge.n,beyond)));
+      segment(projected,w,C.b,2,[3,3]);
+    }
+    mark(w,C.b);
+    placeLabel(done?'W 到这里为止':'W 在白边外',C.b,w,nrm(sub(w,o)),bounds,occupied);
+    drawOrigin2D(g,o,occupied);
+
+    out.textContent='第 '+frame.round+' / '+trialFrames.length+' 轮 · 已试挪 '+travelled+' · '+(touching?'刚好接触':'仍有重叠');
+    reading.textContent=fraction<1 ? '拖到最右端，看看完整走完 '+distance+' 后，两块还压不压着。每一轮都从同一个起点试。' :
+      (done ? '斜纹消失了，放大圈里两块刚好挨着。看位移图，朝这条白边往外找，最远的点 W 也只到边上。这根箭头就是最短挪法。' :
+      '走完 '+distance+'，放大圈里仍有斜纹。看位移图，顺着绿箭头往外找，最远的点 W 越过了白边。连上 W，再试下一轮最近的边。');
+    travel.setAttribute('aria-valuetext',Math.round(fraction*100)+'%，已试挪 '+travelled);
+    byId('eTravelValue').textContent=travelled+' / '+distance;
+    bulletReading.textContent='本轮原点到白边 '+distance+'，W 沿该方向又超出 '+measure('gap',beyond).text+'。';
+    boundsReading.textContent='本轮下界为 '+distance+'，目前的上界为 '+measure('h',frame.upper).text+'。';
+  }
+
   function draw(){
     const v=view(), rightX=v.stacked?0:v.w, rightY=v.stacked?v.h:0;
     const pos=(o,s,p)=>V(o.x+s*p.x,o.y-s*p.y);
     const left=p=>pos(v.left,v.sl,p), right=p=>pos(v.right,v.sr,p);
     g.setTransform(S.dpr,0,0,S.dpr,0,0);g.clearRect(0,0,v.width,S.h);
+    trialButton.setAttribute('aria-pressed',String(trialMode));
+    traceButton.setAttribute('aria-pressed',String(!trialMode));
+    byId('eTravelBar').hidden=!trialMode || !trialFrames.length;
+    prev.textContent=trialMode?'上一次试挪':'上一步';
+    next.textContent=trialMode?'下一次试挪':'下一步';
+    if (trialMode && trialFrames.length) {
+      drawTrial(v,left,right);
+      return;
+    }
     g.font='13px '+css('--sans');g.fillStyle=C.muted;
     g.fillText('实物 · A 和 B（可拖动 B）',12,22);g.fillText('差集 · A − B',rightX+12,rightY+22);
     segment(V(rightX+12,rightY+42),V(rightX+29,rightY+42),C.head,2);
@@ -2764,6 +2906,11 @@ function epaWalk(A,B) {
   function recompute(reason){
     const wasDone=walk?.frames[k]?.phase==='done';
     A=polyA();B=world(B0,pose.bx,pose.by,shared.bt);walk=epaWalk(A,B);
+    trialFrames=[];
+    walk.frames.forEach((frame,index)=>{
+      if(frame.phase==='support'||frame.phase==='done') trialFrames.push(index);
+    });
+    if(reason!=='rotation') travel.value=100;
     sampled=(walk.gjkSteps||[]).map(step=>step.w||step.simplex[0]);
     if(reason==='rotation' && walk.frames.length){
       seedStep=Math.min(seedStep,lastReplayStep());
@@ -2781,20 +2928,22 @@ function epaWalk(A,B) {
   function moveB(){publishPosition();changed()}
   byId('eExample').onclick=()=>{Object.assign(pose,example);setRotation(20);moveB()};
   prev.onclick=()=>{
+    if(trialMode && trialFrames.length){selectTrial(Math.max(0,currentTrialIndex()-1));return;}
     if(seedStep>0) seedStep--;
     else if(k>0) k--;
     else seedStep=lastReplayStep();
     draw();
   };
   next.onclick=()=>{
+    if(trialMode && trialFrames.length){selectTrial(Math.min(trialFrames.length-1,currentTrialIndex()+1));return;}
     if(seedStep>=0) seedStep=seedStep<lastReplayStep()?seedStep+1:-1;
     else if(k+1<walk.frames.length) k++;
     draw();
   };
-  run.onclick=()=>{seedStep=-1;k=Math.max(0,walk.frames.length-1);draw()};
-  reset.onclick=()=>{seedStep=sampled.length?0:-1;k=0;draw()};
+  run.onclick=()=>{travel.value=100;seedStep=-1;k=Math.max(0,walk.frames.length-1);draw()};
+  reset.onclick=()=>{trialMode=false;seedStep=sampled.length?0:-1;k=0;draw()};
   push.onclick=()=>{
-    const frame=walk.frames[k];
+    const frame=walk.frames[trialMode ? trialFrames[currentTrialIndex()] : k];
     if(!frame||frame.phase!=='done') return;
     const shift=mul(frame.edge.n,frame.edge.d);
     pose.bx+=shift.x;pose.by+=shift.y;moveB();
