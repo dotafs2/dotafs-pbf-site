@@ -1494,49 +1494,78 @@ Overlaps[1] = (箱子 A, 墙)</code></pre></td>
                             </ul>                             
                         </details>                         
                     </div>                     
-                    <h3 id="havok-single-thread-step">Havok 的一帧怎么走（单线程）</h3> 
-                    <p>下面用 C++ 风格的伪代码走一遍农舍的离散步进。从 <code>HavokTick</code> 收到 <code>dt</code> 开始，先积分，再更新接触，最后推进时间。<a href="#havok-jobs">对照后面的 Havok 调用树</a>。</p> 
-                    <pre aria-label="Havok 单线程离散步进 C++ 伪代码"><code>void ABFVFarmActor::HavokTick(float dt) {
-    syncInputsToHavok();
-    bfvStep(world, dt);
-    syncResultsFromHavok();
-} 
-void bfvStep(World&amp; world, float dt) {
-    world.stepDeltaTime(dt);  // 进入下面的离散步进
-} 
-void stepDeltaTime(World&amp; world, float dt) {
-    // 1. integrate / integrateIsland
-    // 用上一步留下的接触，推进每个活动岛。
-    for (Island&amp; island : world.activeIslands) {
-        auto velocities = _buildAccumulators(island.bodies, dt); 
-        // _buildJacobianElements 组装求解器要处理的表。
-        ConstraintRows rows;
-        for (const Contact&amp; contact : island.contacts) {
-            addContactRows(rows, contact);  // 两个物体、接触点和方向
-        }
-        for (const Joint&amp; joint : island.joints) {
-            addJointRows(rows, joint);  // 哪些移动或转动需要限制
-        } 
-        // hkSolveConstraints 反复扫表，每算一条就更新速度。
-        for (int i = 0; i &lt; solverIterations; ++i) {
-            for (ConstraintRow&amp; row : rows) {
-                auto impulse = solveImpulse(row, velocities, dt);
-                applyImpulse(row, impulse, velocities);
-            }
-        } 
-        writeBackVelocities(island.bodies, velocities);
-        integratePoses(island.bodies, dt);
-        updateBounds(island.bodies);
-    } 
-    // 2. collide 用刚体的新位置更新接触。
-    for (const Pair&amp; pair : broadPhase(world)) {
-        updateContacts(world, pair);  // GJK、EPA 属于这里的窄相阶段
-    }
-    removeStaleContacts(world); 
-    // 3. advanceTime
-    world.time += dt;
-}</code></pre> 
-                    <p>先用已有接触算冲量，再用更新后的位姿找接触，留给下一步使用。同一轮里，如果先处理 A&ndash;B 再处理 B&ndash;C，第二条直接读 B 刚更新的速度。</p> 
+                    <h3 id="havok-single-thread-step">Havok 的一帧怎么走（单线程）</h3>
+                    <p id="havok-step-intro">这里跟农舍工程用的 Havok 2013.2 离散刚体世界走一次。箱子已经贴地时，先用已有接触算冲量，再推进位姿。如果箱子是这一步才落到地板附近，新接触要到后面的碰撞检测才会出现。</p>
+                    <div class="tick-chart">
+                        <table class="tick-flow" role="table" aria-labelledby="havok-single-thread-step" aria-describedby="havok-step-intro">
+                            <colgroup><col class="tick-num-col"><col class="tick-action-col"><col></colgroup>
+                            <thead role="rowgroup"><tr role="row">
+                                <th scope="col" role="columnheader">顺序</th>
+                                <th scope="col" role="columnheader">这一步做什么</th>
+                                <th scope="col" role="columnheader">拿箱子、门和地面来看</th>
+                            </tr></thead>
+                            <tbody role="rowgroup">
+                                <tr id="havok-input" role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>01</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">接收这一步的时间<code>HavokTick → bfvStep</code></th>
+                                    <td class="tick-body" role="cell">农舍收到 <code>DeltaSeconds</code>，先同步这一步的输入，再把步长 <code>dt</code> 传给 <code>world.stepDeltaTime(dt)</code>。下面这整个 world 在当前线程上往前走。</td>
+                                </tr>
+                                <tr id="havok-gravity" role="row">
+                                    <td class="tick-number" role="cell"><span>02</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">算出这一步重力能加多少速度<code>integrate</code></th>
+                                    <td class="tick-body" role="cell">只看竖直方向，取向上为正。若 <code>dt = 0.01 s</code>，重力加速度是 −9.8 m/s²，自由下落的箱子这一步会多出 −0.098 m/s 的速度。这里准备整步和求解器小步各自的重力增量。</td>
+                                </tr>
+                                <tr id="havok-islands" role="row">
+                                    <td class="tick-number" role="cell"><span>03</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">取一个活动岛<code>integrateIsland</code></th>
+                                    <td class="tick-body" role="cell">左边一摞箱子和右边一扇门各在一个活动岛里。当前线程先处理一个岛，返回后再取下一个。若岛里只有一个自由落体的箱子，没有待解约束，就直接施力、推进位姿，跳过 04–06 的约束求解。</td>
+                                </tr>
+                                <tr id="havok-velocities" role="row">
+                                    <td class="tick-number" role="cell"><span>04</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把刚体的速度读进来<code>_buildAccumulators</code></th>
+                                    <td class="tick-body" role="cell">箱子已经压在地板上，这个岛要解接触。把动态刚体的线速度和角速度放进求解器的工作数组。接下来每解一条约束，都从这里读速度，也往这里写。</td>
+                                </tr>
+                                <tr id="havok-rows" role="row">
+                                    <td class="tick-number" role="cell"><span>05</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">把已有接触和关节写成约束行<code>_buildJacobianElements</code></th>
+                                    <td class="tick-body" role="cell">箱底和地板上一步就贴着，留下的接触点和法线可以拿来用。法向约束限制箱子继续压向地板，摩擦约束沿地板切向起作用。换成铰链门，约束要把门和门框的铰点拉在一起，同时允许门绕轴转动。</td>
+                                </tr>
+                                <tr id="havok-impulses" role="row">
+                                    <td class="tick-number" role="cell"><span>06</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">逐条算冲量，更新速度<code>hkSolveConstraints</code></th>
+                                    <td class="tick-body" role="cell">先看一条法向约束。假设箱子质量为 2 kg，只沿竖直方向以 1 m/s 向下撞固定地面，忽略转动、回弹和其他力。要让它停住，地面需要给箱子向上的冲量 <code>J = m × Δv = 2 N·s</code>。一摞箱子要迭代多轮。先解 A–B 改了 B 的速度，接着解 B–C 就读刚更新的 B。</td>
+                                </tr>
+                                <tr id="havok-pose" role="row">
+                                    <td class="tick-number" role="cell"><span>07</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">写回运动结果，推进位姿<code>hkConstraintSolverSetup_integrate2</code></th>
+                                    <td class="tick-body" role="cell">求解完成，把速度结果写回刚体，并用这一步的运动结果更新位置和朝向。岛内运动持续足够小且允许休眠时，可以标记为不活动。还有活动岛就回到 <a href="#havok-islands">03</a>，全部走完才进入碰撞检测。</td>
+                                </tr>
+                                <tr id="havok-broad" role="row">
+                                    <td class="tick-number" role="cell"><span>08</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">宽筛，更新可能碰撞的物体对<code>collideEntitiesBroadPhaseDiscrete</code></th>
+                                    <td class="tick-body" role="cell">用更新后的包围盒查宽相。假设箱子这一步刚落到地板附近，“箱子、地板”就可能进入新增候选对。若某对的包围盒已经分开，就从宽相配对中移除。</td>
+                                </tr>
+                                <tr id="havok-narrow" role="row">
+                                    <td class="tick-number" role="cell"><span>09</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">窄筛，更新接触点<code>collideIslandNarrowPhaseDiscrete</code></th>
+                                    <td class="tick-body" role="cell">对候选形状做精确检测。凸体对可以用 GSK 复用已有的搜索信息，需要穿透深度时再走相应的深度计算。箱底若刚碰到地板，就记录或更新接触点、法线和距离。这份接触供下一次离散步进的 <a href="#havok-rows">05</a> 使用。</td>
+                                </tr>
+                                <tr id="havok-finish" role="row" class="tick-boundary">
+                                    <td class="tick-number" role="cell"><span>10</span></td>
+                                    <th class="tick-action" scope="row" role="rowheader">推进时钟，把结果交回农舍<code>advanceTime → HavokTick</code></th>
+                                    <td class="tick-body" role="cell">碰撞阶段结束后，离散物理步的结束时间已经更新。<code>advanceTime</code> 把世界当前时间推进到允许到达的时刻。<code>bfvStep</code> 返回，农舍再读取刚体的位姿，做步后同步。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                        <details class="tick-sources">
+                            <summary>对照 Havok Physics2012 源码</summary>
+                            <ul>
+                                <li><b>01–03、07、10 · 世界步进与活动岛。</b> 工程入口在 <code>BFVFarmActor.cpp</code> 和 <code>BFVHavok.cpp</code>。SDK 的 <a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L348-L371"><code>stepDeltaTime</code></a> 依次调用 <code>integrate</code>、<code>collide</code>、<code>advanceTime</code>。<a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L557-L676">逐岛积分</a>中可以看到无约束岛的分支。</li>
+                                <li><b>04–07 · 岛里的求解顺序。</b> <a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/Constraint/Setup/hkpConstraintSolverSetup.cpp#L444-L480"><code>hkpConstraintSolverSetup::solve</code></a> 依次准备速度、构建约束、求解冲量、写回并推进运动。上面 2 kg 箱子的数值只演算一次理想的法向冲量。</li>
+                                <li><b>08、09 · 宽相和窄相。</b> <a href="https://github.com/kevinmore/Project-Nebula/blob/f6d284d4879ae1ea1bd30c5775ef8733cfafa71d/ThirdParty/Havok/Source/Physics2012/Dynamics/World/Simulation/hkpSimulation.cpp#L486-L546"><code>collideInternal</code></a> 先更新宽相物体对，再让窄相碰撞代理更新接触。工程里的单线程入口和另一条多线程路径见<a href="#havok-jobs">后面的 Havok 调用树</a>。</li>
+                            </ul>
+                        </details>
+                    </div>
                     <h3 id="ours">我们的 GPU 版怎么组合</h3> 
                     <p>每个凸包对一个 GPU 线程，流程是：</p> 
                     <ol> 
