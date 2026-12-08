@@ -1,0 +1,234 @@
+<!doctype html>
+<html lang="zh-CN">
+    <head>
+        <meta charset="utf-8">
+        <meta name="viewport" content="width=device-width, initial-scale=1">
+        <meta name="theme-color" content="#1b1d1c">
+        <meta name="description" content="拿自由落体的小球、圆柱坐标的一小块体积和一个引力波模式，拆开看四维、真空和量子引力。">
+        <title>四维真空量子引力 · DOTAFS</title>
+        <link rel="icon" href="data:,">
+        <link rel="stylesheet" href="vacuum-quantum-gravity.css">
+        <script src="vacuum-quantum-gravity.js" defer></script>
+    </head>
+    <body>
+        <header class="top">
+            <a class="site" href="../home/">DOTAFS</a>
+            <a href="../home/#articles">学习笔记</a>
+        </header>
+        <div class="layout">
+            <details class="mobile-toc">
+                <summary>本篇目录</summary>
+                <a href="#wave">第一部分　真空里什么在动</a>
+                <a href="#volume">圆柱积分里多出来的 r</a>
+                <a href="#quantize">第二部分　到底量子化了什么</a>
+                <a href="#evidence">我们实际测到了哪一步</a>
+                <a href="#sources">资料与出处</a>
+            </details>
+            <nav class="toc" aria-label="本篇目录">
+                <a class="chapter" href="#wave">第一部分　真空里什么在动</a>
+                <a href="#wave-figure">图 1　看三维空间的一帧</a>
+                <a href="#metric">拿什么量这段距离</a>
+                <a href="#volume">图 2　体积里多出来的 r</a>
+                <a class="chapter" href="#quantize">第二部分　量子化哪一个量</a>
+                <a href="#quantum-figure">图 3　把同一个态测很多次</a>
+                <a href="#full-theory">从一个模式到整个几何</a>
+                <a class="chapter" href="#evidence">我们实际测到了哪一步</a>
+                <a href="#check">自己算一下</a>
+                <a href="#sources">资料与出处</a>
+            </nav>
+            <main>
+                <article>
+                    <h1>四维真空量子引力</h1>
+                    <div class="date">DOTAFS &middot;
+                        <time datetime="2026-12-08">2026-12-08</time>                                     &middot; 正文约 8 分钟 &middot; 演示另计
+                    </div>
+                    <p id="opening">四维真空量子引力想问的是，把物质拿走，只留下三维空间和时间，用来量距离的几何本身会有什么量子性质？我写物理模拟的时候，习惯先给两个点算个 distance，再拿这个距离去解约束。听说ai今天给他解决了，我想看看这是啥。</p>
+                    <h2 id="wave">第一部分　真空里什么在动？</h2>
+                    <p>放五圈自由落体的小球，让一列引力波从第一圈传到第五圈。先盯住中间那圈，它横着变宽时，竖着就变窄。再往旁边看一圈，同样的形变晚一点才到。屏幕画的是某一时刻的 <b>x、y、z</b>，让它播放，就看到了第四个坐标 <b>t</b>。暂停后转动画面，只改变看这一帧的角度。</p>
+                    <figure id="wave-figure" class="experiment" data-demo="wave">
+                        <div class="stage">
+                            <div class="figure-head">
+                                <b>自由落体粒子环</b>
+                                <span>沿 +z 传播</span>
+                            </div>
+                            <div class="instrument">
+                                <canvas class="scene" tabindex="0" aria-label="三维粒子环。拖动或使用方向键转动视角，使用下方时间滑块选取一帧。">五个横截面上的粒子环依次横向拉长、纵向缩短，半个周期后互换。</canvas>
+                                <aside class="scope">
+                                    <div class="scope-title">中间一圈 &middot; 两根测量臂</div>
+                                    <canvas class="gauge" aria-label="沿两根臂的长度改变量与该时刻的相位">两个方向的长度改变量大小相同，符号相反。</canvas>
+                                    <div class="values">
+                                        <span data-field="axis1">x 臂</span>
+                                        <b data-field="length1">&hellip;</b>
+                                        <span data-field="axis2">y 臂</span>
+                                        <b data-field="length2">&hellip;</b>
+                                    </div>
+                                    <p class="hint">臂长各 4 km<br>图形形变已放大</p>
+                                </aside>
+                            </div>
+                            <div class="controls">
+                                <button type="button" data-action="play">播放</button>
+                                <label>时间 t/T
+                                    <input type="range" name="phase" min="0" max="1000" value="180" aria-label="选取波的时间相位">
+                                </label>
+                                <label>偏振
+                                    <select name="pol">
+                                        <option value="plus">＋ 偏振</option>
+                                        <option value="cross">× 偏振</option>
+                                    </select>
+                                </label>
+                                <button type="button" data-action="front" aria-pressed="false">正看中间一圈</button>
+                                <button type="button" data-action="reset">复位</button>
+                            </div>
+                            <div class="readout" data-field="explain">虚线给出静止时的圆，实线展示这一刻量到的形变。</div>
+                        </div>
+                        <figcaption>图 1　每颗小球都是理想探针，忽略它自身的引力。每圈单独画出当地量到的形变，按传播相位排在一起。点&ldquo;正看中间一圈&rdquo;，就能对着虚线圆看清两条测量臂的变化。拖动时间会暂停。</figcaption>
+                    </figure>
+                    <h3 id="metric">小球自己的坐标都能不动，那是哪一项变了？</h3>
+                    <p>两点坐标差写成 dx、dy、dz，平时算距离会直接用勾股定理。广义相对论给每个事件配一套系数 <b>g<sub>μν</sub></b>，叫<b>度规</b>，告诉我们怎样把相邻事件的坐标差换算成实际的时间或长度。拿图里的 ＋ 偏振举例，在随自由小球保持坐标的 TT 坐标系里，固定同一时刻、同一 z，距离公式长这样。</p>
+                    <div class="equation">dℓ² ≈ (1 + h) dx² + (1 − h) dy²</div>
+                    <p>假设两颗球只沿 x 分开，原来差 4 km。开平方，一阶近似就是 <b>ΔL<sub>x</sub> ≈ hL/2</b>，沿 y 则取负号。把 h 取到 10<sup>−21</sup>，一根臂只长出 2 × 10<sup>−18</sup> m，两臂的长度差改变 4 × 10<sup>−18</sup> m。图里把形变放大到肉眼可见，旁边的数值仍按原量级算。切换到 × 偏振，拉伸和压缩的方向都转 45°，读数也跟着换到这两条轴。</p>
+                    <p>那真空又是啥意思？这里取宇宙学常数 Λ = 0，观察的区域没有物质源，爱因斯坦方程在这块区域简化为 <b>R<sub>μν</sub> = 0</b>。它约束的是曲率的一组收缩分量。其余曲率仍能让相邻的自由小球产生相对加速度，这就是引力波经过时上图能变形的原因。波可以从远处传进来。<a href="https://www.davidtong.org/teaching/general-relativity/grhtml/S5">David Tong &middot; 弱场与引力波</a></p>
+                    <h3 id="volume">圆柱积分里那个 r，跟度规有啥关系？</h3>
+                    <p>先关掉引力波，换一张完全平直的圆桌。拿刀切一块很窄的扇环，再给它一点厚度。保持角度、径向宽度和厚度相同，把这块往外挪。看金色的弧边，同一角度在外圈扫过了更长的路，所以整块体积也跟着长。</p>
+                    <figure id="volume-figure" class="experiment" data-demo="volume">
+                        <div class="stage">
+                            <div class="figure-head">
+                                <b>圆柱坐标里的一小块体积</b>
+                                <span>平直空间 &middot; 固定张角</span>
+                            </div>
+                            <div class="instrument">
+                                <canvas class="scene" tabindex="0" aria-label="三维圆柱扇环。拖动或按方向键旋转。半径滑块控制扇环远离或靠近轴心。">张角、厚度和径向宽度固定，扇环中线的弧长和体积随半径线性增加。</canvas>
+                                <aside class="scope">
+                                    <div class="scope-title">同一把角尺</div>
+                                    <div class="values stacked">
+                                        <span>中线半径 r</span>
+                                        <b data-field="radius">&hellip;</b>
+                                        <span>中线弧长 r Δθ</span>
+                                        <b data-field="arc">&hellip;</b>
+                                        <span>这块体积 ΔV</span>
+                                        <b data-field="volume">&hellip;</b>
+                                    </div>
+                                    <p class="hint">Δθ = 0.60 rad<br>Δr = 0.40 m<br>Δz = 0.50 m</p>
+                                </aside>
+                            </div>
+                            <div class="controls">
+                                <button type="button" data-action="play">播放</button>
+                                <label>中线半径
+                                    <input type="range" name="radius" min="100" max="300" value="145" aria-label="扇环中线半径，1 至 3 米">
+                                </label>
+                                <button type="button" data-action="reset">复位</button>
+                            </div>
+                            <div class="readout" data-field="explain">金色弧线在内外边缘的正中间。</div>
+                        </div>
+                        <figcaption>图 2　虚线是中线半径 1 m 的参照块。移动金色扇环，角度始终不变。这里取内外半径的平均值 r，所以画出的有限扇环体积也恰好等于 r Δθ Δr Δz。</figcaption>
+                    </figure>
+                    <p>沿圆周走一小步，实际走的是 r dθ。于是圆柱坐标里那项度规是 g<sub>θθ</sub> = r²。把时间也放回来，取 x⁰ = ct，四个坐标依次用 (ct, r, θ, z)，平直时空的度规对角线就是 (−1, 1, r², 1)。算行列式得 −r²，开根号得 <b>√(−det g) = r</b>。所以四维体积元里的那个系数，在这张图里就等于圆柱积分里熟悉的 r。整张圆桌依旧是平的，坐标系数变了这件事本身还不足以判定有引力。<a href="https://www.davidtong.org/teaching/general-relativity/grhtml/S4">Einstein&ndash;Hilbert 作用量与体积元</a></p>
+                    <h2 id="quantize">第二部分　到底量子化了哪一个量？</h2>
+                    <p>回到第一幅图。挑定一个波长、一种偏振，再挑定测量相位，只看这一个引力波模式。经典程序给它一个确定的振幅读数。到了弱场量子理论，这个自由模式的数学跟一个<b>量子谐振子</b>相同。给定它的状态，我们能算出每个振幅读数出现的概率。把振幅按自然尺度换成无量纲数，下面记作 q。</p>
+                    <p><b>这里有两个&ldquo;真空&rdquo;。</b>&ldquo;真空区域&rdquo;说的是这里没有物质源，经典引力波照样能通过。&ldquo;模式的量子真空态 |0&rang;&rdquo;说的是这个模式处在最低能量，激发数为零。给这个模式加一个量子，得到 |1&rang;，这个引力波量子叫<b>引力子</b>。两种状态都可以放在同一套不含物质的引力理论里研究。</p>
+                    <figure id="quantum-figure" class="experiment" data-demo="quantum">
+                        <div class="stage">
+                            <div class="figure-head">
+                                <b>同一个模式，反复制备再测量</b>
+                                <span>横轴 q &middot; 无量纲振幅</span>
+                            </div>
+                            <div class="instrument">
+                                <canvas class="distribution" aria-label="量子态振幅测量直方图。实线为概率密度，柱为重复独立测量的模拟频率密度。">真空态的密度在零最大，单引力子态的密度在零为零，并向两侧各形成一个峰。</canvas>
+                                <aside class="scope">
+                                    <div class="scope-title">本轮模拟测量</div>
+                                    <div class="values stacked">
+                                        <span>已测次数 N</span>
+                                        <b data-field="count">0</b>
+                                        <span>最新读数 q</span>
+                                        <b data-field="last">&mdash;</b>
+                                        <span>样本平均 q²</span>
+                                        <b data-field="mean">&mdash;</b>
+                                    </div>
+                                    <p class="hint" data-field="expected">理论平均 q² = 0.50</p>
+                                </aside>
+                            </div>
+                            <div class="controls">
+                                <button type="button" data-action="play">播放</button>
+                                <label>制备的态
+                                    <select name="state">
+                                        <option value="vacuum">真空态 |0&rang;</option>
+                                        <option value="one">单引力子态 |1&rang;</option>
+                                    </select>
+                                </label>
+                                <button type="button" data-action="sample">再测 200 次</button>
+                                <button type="button" data-action="reset">复位</button>
+                            </div>
+                            <div class="readout" data-field="explain">实线是理论密度，柱子是抽样结果。每一个读数都来自重新制备的同一状态。</div>
+                        </div>
+                        <figcaption>图 3　这是单个自由模式的理想测量模拟。每次重新制备，再测同一个振幅分量。横轴是可能的读数，时间只控制演示收集样本的速度。换态会清掉上一组样本。</figcaption>
+                    </figure>
+                    <p>先看 |0&rang;。它的<b>平均振幅是零</b>，可要是每次都读到零，直方图应该只有中间一根针。眼前却是一座有宽度的山。这套单位下，P₀(q) = exp(−q²)/√π，平均 q² = 1/2。再切 |1&rang;，密度变成 P₁(q) = 2q²P₀(q)，中心凹下去，平均 q² 变成 3/2。多按几次&ldquo;再测 200 次&rdquo;，看实测平均往哪个数靠。一次读到 q = 0.7 并不能判断制备了哪一个态，两条密度在那附近都有值。<a href="https://arxiv.org/abs/2308.12988">Carney、Domcke、Rodd &middot; 引力辐射的量子测量</a></p>
+                    <h3 id="full-theory">如果把其余模式都放回来呢？</h3>
+                    <p>图 3 是把度规写成 g = η + h，从平直背景 η 上挑出很小的扰动 h，再只留一个自由模式。完整的问题还要让不同波长、不同偏振的模式彼此作用，背景几何也可能很强。如果在刚体引擎里每帧给位置摇个随机数，这只规定了噪声分布；一个量子态还得给出不同测量的概率和相位关系。图 3 画出的那一种分布，经典随机数程序本身就能采出来。</p>
+                    <p>一种组织计算的办法叫<b>路径积分</b>。先指定边界上要问的问题，给每种候选时空几何 g 一个相位 e<sup>iS[g]/ℏ</sup>，再把这些振幅相加。S 是作用量，ℏ 决定多大的作用量差会造成明显的相位差。纯爱因斯坦引力的作用量里出现 <b>∫ d⁴x √(−det g) R</b>，前半段就是图 2 里那块四维体积，R 是标量曲率。计算时要计入偏离经典方程的候选几何，也要处理同一几何换坐标后的重复计数。这个表达式给出了一条思路，高能下怎样完整定义并检验它，仍是开放问题。<a href="https://arxiv.org/abs/1209.3511">Donoghue &middot; 引力的有效场论</a></p>
+                    <h2 id="evidence">我们实际测到了哪一步？</h2>
+                    <div class="table-wrap">
+                        <table>
+                            <thead>
+                                <tr>
+                                    <th>手里有什么</th>
+                                    <th>能回答什么</th>
+                                    <th>拿哪项结果核对</th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <tr>
+                                    <td>经典真空引力波</td>
+                                    <td>给定入射波，算两臂的相对长度怎样变化。</td>
+                                    <td>GW150914 的频率从约 35 Hz 升到 250 Hz，峰值应变约 10<sup>−21</sup>。图 1 只取其量级，画的是单频波。</td>
+                                </tr>
+                                <tr>
+                                    <td>低能量子引力</td>
+                                    <td>能量远低于普朗克能标时，按精度逐阶计算量子修正。</td>
+                                    <td>单模式的图 3 可直接跟谐振子公式核对。引力的低能有效理论还能计算长距离量子修正。</td>
+                                </tr>
+                                <tr>
+                                    <td>任意高能的完整理论</td>
+                                    <td>想回答强量子几何在极短距离怎样演化。</td>
+                                    <td>把低能展开一路外推会失去控制。上述波形和这张模拟直方图都不足以选定一种高能理论。</td>
+                                </tr>
+                            </tbody>
+                        </table>
+                    </div>
+                    <p>我觉得最容易串错的就是这一步。LIGO 在两台探测器里量到了同一次并合的应变波形，经典广义相对论已经能解释它。要进一步验证辐射的量子性，需要找经典波模型解释不了的测量统计。图 1 和图 3 各回答了一个问题，把两张图连着播放也替代不了这个实验。<a href="https://arxiv.org/abs/1602.03837">GW150914 原始观测</a> &middot; <a href="https://arxiv.org/abs/2308.12988">量子性判据的研究</a></p>
+                    <h3 id="check">自己算一下</h3>
+                    <details class="question">
+                        <summary>暂停图 1，把视角转 90°。刚才那根臂的真实读数会变吗？</summary>
+                        <p>相机只改变投影。时间、偏振和测量臂都没变，旁边两个读数应该原样保留。放开时间让波再走半个周期，长度改变量才会翻转符号。</p>
+                    </details>
+                    <details class="question">
+                        <summary>图 2 的中线半径从 1 m 变成 2 m，体积是两倍还是四倍？</summary>
+                        <p>两倍。张角 0.6 rad，弧长从 0.6 m 变成 1.2 m，另两条宽度没动。体积从 0.12 m³ 变成 0.24 m³。四倍对应的是把整个圆盘半径加倍时的面积变化。</p>
+                    </details>
+                    <details class="question">
+                        <summary>图 3 在 |1&rang; 的零点密度明明为零，为啥中间的柱还能有一点高度？</summary>
+                        <p>一根柱统计的是一小段区间。即使正中央那一点的密度是零，旁边一小段依然有概率。可以把它跟 |0&rang; 的中央几根柱放一起看，区别是中心附近更容易还是更难读到。</p>
+                    </details>
+                    <h3 id="sources">资料与出处</h3>
+                    <ul class="references">
+                        <li>David Tong，《General Relativity》，第 4、5 章。图 1 和图 2 根据度规和线性化引力波公式自行绘制。
+                            <a href="https://www.davidtong.org/teaching/general-relativity/">作者讲义</a>
+                        </li>
+                        <li>B. P. Abbott 等，
+                            <i>Observation of Gravitational Waves from a Binary Black Hole Merger</i>，PRL，2016。数值取自论文的 GW150914 观测。
+                            <a href="https://arxiv.org/abs/1602.03837">论文</a>
+                        </li>
+                        <li>Daniel Carney、Valerie Domcke、Nicholas L. Rodd，
+                            <i>Graviton detection and the quantization of gravity</i>，PRD，2024。图 3 按单模式谐振子解析分布自行采样。
+                            <a href="https://arxiv.org/abs/2308.12988">论文</a>
+                        </li>
+                        <li>John F. Donoghue，
+                            <i>The effective field theory treatment of quantum gravity</i>，2012，综述预印本。
+                            <a href="https://arxiv.org/abs/1209.3511">作者原文</a>
+                        </li>
+                    </ul>
+                </article>
+            </main>
+        </div>
+    </body>
+</html>
