@@ -19,10 +19,16 @@
   const counter = figure.querySelector('[data-tick]');
   const membership = figure.querySelector('[data-membership]');
   const explanation = figure.querySelector('[data-explanation]');
+  const sceneBar = figure.querySelector('[data-scene-controls]');
+  const traceBar = figure.querySelector('[data-trace-controls]');
+  const tracePlay = figure.querySelector('[data-trace-play]');
+  const traceStep = figure.querySelector('[data-trace-step]');
+  const scrub = figure.querySelector('[data-trace-range]');
   let yaw = initialYaw;
   let playing = !motion.matches;
   let visible = false, frame = 0, lastTime = 0, remainder = 0;
   let tick = 0, balls = [], joints = [], state;
+  let trace = null, traceTimer = 0;
   const sprites = new Map();
 
   // Deterministic initial layout so stepping and resetting replay the same experiment.
@@ -75,6 +81,30 @@
     }
   }
 
+  // Each wave visits the as-yet unassigned neighbors of the previous wave.
+  // During playback we also keep the exact edge that discovered each ball.
+  function visitIsland(neighbors, owner, root, onWave) {
+    let wave = [root], size = 1;
+    owner[root] = root;
+    if (onWave) onWave(wave, []);
+    while (wave.length) {
+      const next = [];
+      const parents = onWave ? [] : null;
+      for (const a of wave) {
+        for (const b of neighbors[a]) {
+          if (owner[b] !== -1) continue;
+          owner[b] = root;
+          next.push(b);
+          if (parents) parents.push(a);
+        }
+      }
+      if (onWave && next.length) onWave(next, parents);
+      size += next.length;
+      wave = next;
+    }
+    return size;
+  }
+
   function findIslands() {
     const neighbors = balls.map(() => []);
     function link(a, b) { neighbors[a].push(b); neighbors[b].push(a); }
@@ -87,21 +117,43 @@
     for (let root = 0; root < balls.length; root++) {
       if (owner[root] !== -1) continue;
       count++;
-      const stack = [root];
-      owner[root] = root;
-      while (stack.length) {
-        const a = stack.pop();
-        sizes[root]++;
-        for (const b of neighbors[a]) {
-          if (owner[b] !== -1) continue;
-          owner[b] = root;
-          stack.push(b);
-        }
-      }
+      sizes[root] = visitIsland(neighbors, owner, root);
     }
     const together = owner[focusA] === owner[focusB];
     const touching = contacts.some(([a,b]) => (a === focusA && b === focusB) || (a === focusB && b === focusA));
-    return { contacts, owner, sizes, count, together, touching };
+    return { neighbors, contacts, owner, sizes, count, together, touching };
+  }
+
+  function tracePose() {
+    const n = balls.length;
+    const owner = new Int16Array(n).fill(-1);
+    const foundAt = new Int16Array(n), parent = new Int16Array(n).fill(-1);
+    const viaJoint = new Uint8Array(n);
+    const edgeKey = (a, b) => Math.min(a, b) * n + Math.max(a, b);
+    const jointKeys = new Set(joints.map(({a, b}) => edgeKey(a, b)));
+    const steps = [];
+    let assigned = 0, complete = 0;
+    // Start with the two tracked balls, then visit the rest in storage order.
+    for (const root of [focusA, focusB, ...balls.keys()]) {
+      if (owner[root] !== -1) continue;
+      const size = visitIsland(state.neighbors, owner, root, (wave, parents) => {
+        let jointCount = 0;
+        for (let i = 0; i < wave.length; i++) {
+          const b = wave[i];
+          foundAt[b] = steps.length;
+          if (parents.length) {
+            parent[b] = parents[i];
+            viaJoint[b] = Number(jointKeys.has(edgeKey(parents[i], b)));
+            jointCount += viaJoint[b];
+          }
+        }
+        assigned += wave.length;
+        steps.push({kind: parents.length ? 'expand' : 'seed', root, wave, assigned, complete, jointCount});
+      });
+      complete++;
+      steps.push({kind: 'close', root, wave: [], assigned, complete, size});
+    }
+    return {steps, foundAt, parent, viaJoint, owner, index: 0, running: !motion.matches};
   }
 
   function correctDistance(a, b, dx, dz, distance, rest) {
@@ -157,7 +209,8 @@
     tile.width = tile.height = 64;
     const brush = tile.getContext('2d');
     const hue = Math.round((root * 137.508 + 115) % 360);
-    const colors = primary ? ['#e5f5f8', '#8fcee0', '#34647a']
+    const colors = root < 0 ? ['#5e6460', '#454b47', '#303532']
+      : primary ? ['#e5f5f8', '#8fcee0', '#34647a']
       : secondary ? ['#fff1d3', '#e2b77d', '#775537']
       : [ 'hsl(' + hue + ' 15% 71%)', 'hsl(' + hue + ' 15% 51%)', 'hsl(' + hue + ' 13% 29%)' ];
     const light = brush.createRadialGradient(21, 18, 0, 32, 32, 31);
@@ -210,14 +263,34 @@
       ctx.ellipse(q.x, q.y, r, r * 0.48, 0, 0, 2 * Math.PI);
     }
     ctx.fill();
-    for (const {a, b} of joints) line(points[a], points[b], '#a3a69c', Math.max(1.2, r * 0.2));
+    for (const {a, b} of joints) line(points[a], points[b], trace ? '#5b625c' : '#a3a69c', Math.max(1.2, r * 0.2));
     for (const i of order) {
       const p = points[i];
-      ctx.drawImage(ballSprite(state.owner[i]), p.x - r, p.y - r, 2*r, 2*r);
+      const root = trace && trace.foundAt[i] > trace.index ? -1 : state.owner[i];
+      ctx.drawImage(ballSprite(root), p.x - r, p.y - r, 2*r, 2*r);
+    }
+    if (trace) {
+      const step = trace.steps[trace.index];
+      for (const i of order) {
+        const a = trace.parent[i];
+        if (a < 0 || trace.owner[i] !== step.root || trace.foundAt[i] > trace.index) continue;
+        const fresh = trace.foundAt[i] === trace.index;
+        ctx.setLineDash(trace.viaJoint[i] ? [] : [3, 3]);
+        line(points[a], points[i], fresh ? '#fff3c5' : '#899d98', fresh ? 2.8 : 1.4);
+      }
+      ctx.setLineDash([]);
+      for (const i of step.wave) {
+        ctx.beginPath();
+        ctx.arc(points[i].x, points[i].y, r + 2, 0, 2 * Math.PI);
+        ctx.strokeStyle = '#fff3c5';
+        ctx.lineWidth = 2;
+        ctx.stroke();
+      }
     }
     for (const [i, name, side] of [[focusA,'A',-1],[focusB,'B',1]]) {
       const p = points[i];
-      const color = i === focusA || state.together ? '#b7e4ed' : '#f1cf97';
+      const color = trace && trace.foundAt[i] > trace.index ? '#9caaa3'
+        : i === focusA || state.together ? '#b7e4ed' : '#f1cf97';
       const x = p.x + side * (r + 6), y = p.y - r - (side < 0 ? 15 : 28);
       line(p, {x,y}, color, 1.3);
       ctx.fillStyle = '#1b211f';
@@ -234,6 +307,35 @@
 
   function present() {
     counter.textContent = 'Tick ' + String(tick).padStart(3, '0');
+    if (trace) {
+      const {steps, index} = trace;
+      const step = steps[index], last = index === steps.length - 1;
+      membership.textContent = '已归岛 ' + step.assigned + ' / ' + balls.length + ' 球　已完成 ' + step.complete + ' 个岛';
+      scrub.value = index;
+      scrub.setAttribute('aria-valuetext', '第 ' + (index + 1) + ' 步，共 ' + steps.length + ' 步');
+      figure.querySelector('[data-trace-progress]').textContent = (index + 1) + ' / ' + steps.length;
+      tracePlay.textContent = last ? '重播分岛' : trace.running ? '暂停分岛' : '播放分岛';
+      traceStep.disabled = last;
+      const number = step.complete + (step.kind === 'close' ? 0 : 1);
+      let text;
+      if (step.kind === 'seed') {
+        const seed = step.root === focusA ? '球 A' : step.root === focusB ? '球 B' : '亮圈里的球';
+        text = '选中尚未归岛的' + seed + '，作为第 ' + number + ' 个岛的起点。';
+      } else if (step.kind === 'expand') {
+        const routes = [];
+        if (step.jointCount) routes.push(step.jointCount + ' 条关节边');
+        const contactCount = step.wave.length - step.jointCount;
+        if (contactCount) routes.push(contactCount + ' 条接触边');
+        text = '沿' + routes.join('和') + '找到 ' + step.wave.length + ' 个新邻居，一起归入第 ' + number + ' 个岛。';
+        if (step.wave.includes(focusB) && step.root === focusA) text += ' 这一步从 A 走到了 B。';
+      } else {
+        text = '这座岛已找不到新邻居，第 ' + number + ' 个岛共 ' + step.size + ' 个球。';
+        if (last) text += ' 全场 ' + balls.length + ' 个球都已归岛。';
+      }
+      explanation.textContent = text;
+      draw();
+      return;
+    }
     membership.textContent = balls.length + ' 个球　' + state.count + ' 个岛';
     const a = state.sizes[state.owner[focusA]], b = state.sizes[state.owner[focusB]];
     const text = state.together
@@ -258,16 +360,58 @@
   }
   function syncPlayback() {
     cancelAnimationFrame(frame);
+    clearTimeout(traceTimer);
     lastTime = 0;
     remainder = 0;
     play.textContent = playing ? '暂停' : '播放';
-    explanation.setAttribute('aria-live', playing ? 'off' : 'polite');
+    explanation.setAttribute('aria-live', (trace ? trace.running : playing) ? 'off' : 'polite');
+    if (trace) {
+      if (trace.running && visible && !document.hidden) {
+        traceTimer = setTimeout(() => setTraceStep(trace.index + 1, true), 700);
+      }
+      return;
+    }
     if (playing && visible && !document.hidden) frame = requestAnimationFrame(animate);
   }
   play.addEventListener('click', () => { playing = !playing; syncPlayback(); });
   function pause() {
     playing = false;
     syncPlayback();
+  }
+  function setTraceStep(index, running) {
+    const last = trace.steps.length - 1;
+    trace.index = Math.min(index, last);
+    trace.running = running && trace.index < last;
+    syncPlayback();
+    present();
+  }
+  if (traceBar) {
+    const start = figure.querySelector('[data-trace-start]');
+    const legend = figure.querySelector('[data-trace-legend]');
+    start.addEventListener('click', () => {
+      trace = tracePose();
+      sceneBar.hidden = true;
+      traceBar.hidden = false;
+      legend.hidden = false;
+      scrub.max = trace.steps.length - 1;
+      setTraceStep(0, trace.running);
+      tracePlay.focus({preventScroll: true});
+    });
+    tracePlay.addEventListener('click', () => {
+      const atEnd = trace.index === trace.steps.length - 1;
+      setTraceStep(atEnd ? 0 : trace.index, !trace.running);
+    });
+    traceStep.addEventListener('click', () => setTraceStep(trace.index + 1, false));
+    scrub.addEventListener('input', () => setTraceStep(Number(scrub.value), false));
+    figure.querySelector('[data-trace-exit]').addEventListener('click', () => {
+      trace = null;
+      traceBar.hidden = true;
+      legend.hidden = true;
+      sceneBar.hidden = false;
+      syncPlayback();
+      present();
+      start.focus({preventScroll: true});
+    });
   }
   figure.querySelector('[data-step]').addEventListener('click', () => {
     pause();
@@ -323,6 +467,7 @@
   }).observe(canvas);
   motion.addEventListener('change', () => {
     playing = !motion.matches;
+    if (trace && motion.matches) { trace.running = false; present(); }
     syncPlayback();
   });
   document.addEventListener('visibilitychange', syncPlayback);
