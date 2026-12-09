@@ -1,0 +1,68 @@
+.proxy-player, .batch-figure { --trace: var(--accent); }
+.proxy-options, .batch-options { display: flex; flex-wrap: wrap; align-items: center; gap: 12px 22px; padding: 9px 14px; border-bottom: 1px solid var(--line); }
+.proxy-options-group { display: flex; align-items: center; flex-wrap: wrap; gap: 5px; }
+.proxy-options-group::before { color: var(--muted); font: 12px var(--sans); margin-right: 3px; }
+.proxy-options-group:first-child::before { content: "动作"; }
+.proxy-options-group:nth-child(2)::before { content: "追踪"; }
+.proxy-options button, .batch-options button { padding: 4px 10px; border: 1px solid #464943; border-radius: 2px; color: var(--text); font: 14px/1.55 var(--sans); background: transparent; cursor: pointer; }
+.proxy-options button:hover, .batch-options button:hover { border-color: #999d91; }
+.proxy-options button[aria-pressed=true], .batch-options button[aria-pressed=true] { border-color: var(--trace); background: #302d27; color: #f0d4a4; }
+.proxy-instrument { grid-template-columns: minmax(0, 1fr) minmax(178px, 23%); align-items: stretch; }
+.proxy-canvas { height: clamp(290px, 27vw, 363px); }
+.proxy-stations { --rail-pad: 12px; position: relative; isolation: isolate; display: grid; grid-template-rows: repeat(4, 1fr); padding: var(--rail-pad) 9px var(--rail-pad) 24px; border-left: 1px solid #383b35; }
+.proxy-stations::before, .proxy-stations::after { content: ""; position: absolute; pointer-events: none; }
+.proxy-stations::before { left: 13px; top: calc(12.5% + 9px); bottom: calc(12.5% + 9px); border-left: 1px solid #5d5e54; }
+.proxy-stations::after { border: 1px solid var(--trace); background: var(--trace); width: 7px; height: 7px; left: 10px; top: calc(12.5% + 6px); border-radius: 50%; transition: top .23s ease; }
+[data-active-phase="1"] .proxy-stations::after { top: calc(37.5% - 1px); }
+[data-active-phase="2"] .proxy-stations::after { top: calc(62.5% - 7px); }
+[data-active-phase="3"] .proxy-stations::after { top: calc(87.5% - 13px); }
+.proxy-station { display: grid; align-content: center; justify-items: start; width: 100%; min-width: 0; padding: 4px 6px; border: 0; font: 14px/1.4 var(--sans); color: var(--text); background: transparent; text-align: left; cursor: pointer; }
+.proxy-station:hover { background: #242621; }
+.proxy-station small { color: var(--muted); font-size: 11px; }
+.proxy-station strong { font: 12px/1.55 var(--mono),var(--sans); color: var(--heading); }
+.proxy-station[aria-current="step"] { background: #2e2c26; }
+.proxy-station[aria-current="step"] span, .proxy-station[aria-current="step"] strong { color: var(--trace); }
+.proxy-controls { gap: 7px; }
+.proxy-controls label { margin-left: auto; }
+.proxy-controls output { font: 13px var(--mono); font-variant-numeric: tabular-nums; }
+.proxy-controls button:disabled { opacity: .42; cursor: default; }
+.proxy-controls [data-action="play"] { color: var(--trace); border-color: #8d7d60; }
+.proxy-readouts { min-height: 80px; padding: 8px 14px; }
+.proxy-readouts p { margin: 1px 0; }
+.proxy-readouts [data-field="pending"] { color: var(--muted); }
+.proxy-legend { display: flex; gap: 5px 20px; flex-wrap: wrap; font: 12px/1.5 var(--sans); padding: 5px 13px; color: var(--muted); border-top: 1px solid #30342e; }
+.proxy-legend span::before { content: ""; display: inline-block; width: 16px; margin: 0 6px 3px 0; border-top: 2px solid var(--text); }
+.proxy-legend .target::before { border-top: 2px dashed var(--trace); }
+.batch-options { gap: 6px; }
+.batch-figure { max-width: 760px; }
+.batch-map { display: grid; grid-template-columns: minmax(0,1fr) minmax(0,1fr); gap: 6px 48px; padding: 14px clamp(14px,4vw,60px); font-size: 14px; }
+.batch-lane-title { font: 12px var(--sans); color: var(--muted); margin-bottom: 5px; }
+.batch-source, .batch-target { position: relative; padding: 5px 10px; display: flex; align-items: center; min-width: 0; }
+.batch-source { grid-column: 1; background: #2b2924; border-left: 2px solid var(--trace); }
+.batch-target { grid-column: 2; background: #262824; border: 1px solid #42453d; }
+.bs1,.bt1 { grid-row: 2; } .bs2,.bt2 { grid-row: 3; } .bs3,.bt3 { grid-row: 4; }
+.batch-target::before { content: "→"; position: absolute; width: 48px; left: -49px; color: var(--trace); font: 18px var(--mono); text-align: center; }
+.batch-figure[data-batch-mode=one] .bs1 { grid-row: 2 / 5; }
+.batch-figure[data-batch-mode=one] :is(.bs2,.bs3) { display: none; }
+.batch-figure .readout { margin: 0; }
+.table-wrap tbody th { background: none; font-weight: normal; }
+article code { font: .86em/1.5 var(--mono); overflow-wrap: anywhere; }
+@media(max-width: 730px) {
+    .proxy-instrument { grid-template-columns: minmax(0,1fr); }
+    .proxy-canvas { height: clamp(230px,59vw,345px); }
+    .proxy-stations { padding: 0; grid-template: auto / repeat(4, minmax(0,1fr)); gap: 0; border: 0; border-top: 1px solid var(--line); }
+    .proxy-stations::before,.proxy-stations::after { display: none; }
+    .proxy-station { align-content: start; padding: 8px 4px; border-left: 1px solid #383b35; border-top: 2px solid transparent; font-size: 12px; text-align: center; justify-items: center; }
+    .proxy-station:first-child { border-left: 0; }
+    .proxy-station[aria-current="step"] { border-top-color: var(--trace); }
+    .proxy-station strong { font-size: 11px; }
+    .proxy-station small { display: block; font-size: 10px; line-height: 1.4; }
+    .proxy-options { gap: 5px 12px; padding: 6px 10px; }
+    .proxy-options button,.batch-options button { min-height: 35px; }
+    .proxy-controls label { width: 100%; margin: 2px 0; }
+    .proxy-controls input { flex: 1; }
+    .proxy-readouts { min-height: 108px; }
+    .batch-map { padding-inline: 14px; gap: 5px 30px; }
+    .batch-target::before { width: 30px; left: -31px; }
+}
+@media(prefers-reduced-motion: reduce) { .proxy-stations::after { transition: none; } }

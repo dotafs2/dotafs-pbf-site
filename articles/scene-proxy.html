@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="theme-color" content="#1b1d1c">
+    <meta name="description" content="一辆车往前开，跟着它的 Transform 走过游戏线程、渲染队列、SceneProxy 和 GPU。可以暂停、转动车子，一帧一步看。">
+    <title>车往前开了一帧，SceneProxy 在干啥？ · DOTAFS</title>
+    <link rel="icon" href="data:,">
+    <link rel="stylesheet" href="vacuum-quantum-gravity.css">
+    <link rel="stylesheet" href="scene-proxy.css">
+    <script src="scene-proxy-view.js" defer></script>
+    <script src="scene-proxy-player.js" defer></script>
+    <script src="scene-proxy-batches.js" defer></script>
+</head>
+<body>
+    <header class="top"><a class="site" href="../home/">DOTAFS</a><a href="../home/#articles">学习笔记</a></header>
+    <div class="layout">
+        <details class="mobile-toc">
+            <summary>本篇目录</summary>
+            <a href="#one-frame">跟车走一帧</a><a href="#wheel">只转左前轮</a>
+            <a href="#three">一条命令，三个 SceneProxy</a><a href="#source">去源码里找这几步</a>
+        </details>
+        <nav class="toc" aria-label="本篇目录">
+            <a class="chapter" href="#one-frame">第一部分　跟车走一帧</a>
+            <a href="#scene-proxy-figure">图 1　游戏里的车和画出来的车</a><a href="#lifetime">这个分身是什么时候有的</a>
+            <a class="chapter" href="#wheel">第二部分　只转左前轮</a>
+            <a href="#matrix">一个轮子有两层位置</a>
+            <a class="chapter" href="#three">第三部分　一条命令能管几组</a>
+            <a href="#batch-figure">图 2　试着合并一次通知</a><a href="#source">去源码里找这几步</a>
+        </nav>
+        <main><article>
+            <h1>车往前开了一帧，SceneProxy 在干啥？</h1>
+            <div class="date">DOTAFS · <time datetime="2026-12-09">2026-12-09</time> · 正文约 5 分钟 · 演示另计</div>
+            <p id="opening">车往前开了 20 厘米，游戏线程已经知道新位置了，屏幕上的车这时候在哪儿？我原来把“更新 Transform”想成改一个数。后来一数，一辆车有一个车身、四个轮子，旁边还站着个 SceneProxy。那这一帧到底是谁通知谁？</p>
+            <h2 id="one-frame">先别按播放，跟车走一帧</h2>
+            <p>先看图里停住的第 3 帧。车身每帧往前走 20 cm，游戏线程手里已经是 <b>60 cm</b>，画面里的车还在 <b>40 cm</b>。点一下「下一步」，渲染线程收到 60，车还没动。再点一下，轮胎终于压到了新的刻度上。现在回头看，刚才变的是三个地方里的哪一个？</p>
+            <figure id="scene-proxy-figure" class="experiment proxy-player" data-proxy-player aria-labelledby="proxy-title">
+                <div class="stage">
+                    <div class="figure-head">
+                        <b id="proxy-title">跟着一辆车看四步</b>
+                        <span>12 个演示帧</span>
+                    </div>
+                    <div class="proxy-options">
+                        <div class="proxy-options-group" role="group" aria-label="动作">
+                            <button type="button" data-mode="drive" aria-pressed="true">向前开</button>
+                            <button type="button" data-mode="spin" aria-pressed="false">只转左前轮</button>
+                        </div>
+                        <div class="proxy-options-group" role="group" aria-label="检查对象">
+                            <button type="button" data-part="body" aria-pressed="true">车身</button>
+                            <button type="button" data-part="wheel" aria-pressed="false">左前轮</button>
+                        </div>
+                    </div>
+                    <div class="instrument proxy-instrument">
+                        <canvas class="scene proxy-canvas" tabindex="0" aria-label="车辆三维示意。拖动或按方向键旋转视角，使用下方控件逐帧查看。">用右侧的四个站点核对正在渲染哪一帧。</canvas>
+                        <div class="proxy-stations" role="group" aria-label="更新经过的四个站点">
+                            <button type="button" class="proxy-station" data-phase="0"><span>游戏线程写入</span><small>组件或实例的变换</small><strong data-station-value>帧 3</strong></button>
+                            <button type="button" class="proxy-station" data-phase="1" aria-current="step"><span>排进渲染队列</span><small>待消费的更新</small><strong data-station-value>帧 3 待处理</strong></button>
+                            <button type="button" class="proxy-station" data-phase="2"><span>渲染线程应用</span><small>代理或组内实例数据</small><strong data-station-value>帧 2</strong></button>
+                            <button type="button" class="proxy-station" data-phase="3"><span>画出这一帧</span><small>本次绘制使用的位姿</small><strong data-station-value>帧 2</strong></button>
+                        </div>
+                    </div>
+                    <div class="proxy-legend"><span>实车是这一刻的画面</span><span class="target">虚线是游戏线程的新姿态</span></div>
+                    <div class="controls proxy-controls">
+                        <button type="button" data-action="play" aria-pressed="false">播放</button>
+                        <button type="button" data-action="previous-phase">上一步</button>
+                        <button type="button" data-action="next-phase">下一步</button>
+                        <button type="button" data-action="previous-frame">上一帧</button>
+                        <button type="button" data-action="next-frame">下一帧</button>
+                        <button type="button" data-action="reset">回到起点</button>
+                        <label>帧 <output data-field="frame">3 / 12</output>
+                            <input type="range" name="frame" min="0" max="12" value="3">
+                        </label>
+                    </div>
+                    <div class="readout proxy-readouts">
+                        <p data-field="pose">车身沿前向位移。游戏线程 60 cm · 渲染线程 40 cm · 画面 40 cm。</p>
+                        <p data-field="pending">帧 3 的车身变换已排队。</p>
+                        <p data-field="explain" aria-live="polite" aria-atomic="true">车身的新坐标已进入渲染队列，画面仍用帧 2 的位置。</p>
+                    </div>
+                </div>
+                <figcaption>图 1　拖动或用方向键转动视角，Home 恢复视角。看车走了多远盯地上的刻度，看轮子转了多少盯金色轮辐。拖时间条会暂停；点某个站点，可以直接跳到那一步。</figcaption>
+                <noscript><p>启用 JavaScript 可逐帧操作。四步依次是游戏线程写入、排队、渲染线程应用、绘制。</p></noscript>
+            </figure>
+            <p>这里把一份位置数据走过的路拆成四步，方便停下来对照。实际运行时，游戏线程可以在准备下一帧，渲染线程和 GPU 也可以各忙各的。图里的「画出」把提交绘制、GPU 执行和显示合在了一格，四步之间的停顿只为了读图，不能拿来换算毫秒。</p>
+            <h3 id="lifetime">我说的「分身」，到底是哪一部分？</h3>
+            <p>车第一次出现在场景里，车身的 <code>StaticMeshComponent</code> 会创建一个 <code>FPrimitiveSceneProxy</code> 的具体实现。这个 C++ 对象在 CPU 上，供渲染器使用。它拿得到车身的渲染资源，知道该用哪些材质，也有渲染侧需要的世界矩阵和包围盒。多个车身还可以引用同一份网格，没必要为每辆车复制一套顶点。</p>
+            <p>为啥多这么一个对象？假如渲染线程刚读完车的位置，游戏线程就在另一边改了它的朝向，两次读取可能凑出一套从没同时成立的姿态。游戏侧把一次更新要用的值准备好交出去，渲染侧按自己的顺序应用。这样两边都能继续往前走。悬挂射线打中了谁、油门踩了多少，仍然留给车辆和物理系统。</p>
+            <p>场景还给这台车配了一份登记记录，源码里叫 <code>FPrimitiveSceneInfo</code>。SceneProxy 能告诉渲染器“我这台车用什么网格画”，场景记录把它接进空间索引和绘制缓存。下次车往前走，普通可移动车身通常沿用刚才那个 SceneProxy。渲染端改世界矩阵，也更新包住车的那只盒子，场景才能按新位置判断它是否在镜头内。</p>
+            <p>所以看到 <code>UpdatePrimitiveTransform</code>，我会先查它走了更新分支还是重建分支。改现有对象里的位置，和把渲染状态标脏、移除后重新注册，花的是两笔不同的钱。</p>
+            <h2 id="wheel">车身停住，只转左前轮呢？</h2>
+            <p>回到图 1，点「只转左前轮」。先看车身坐标，再看左前轮的辐条。四个轮子用同一份轮胎网格，交给一个 <code>InstancedStaticMeshComponent</code>（ISM）来画。这个组件有一个 SceneProxy，四个轮子各自在实例表里占一项。左前轮转 30°，改的是它那一项里的旋转，其余三只轮子可以原地不动。</p>
+            <h3 id="matrix">那 GPU 到底拿哪一个位置？</h3>
+            <p>拿轮胎上的一颗螺丝想。先用<b>左前轮自己的实例变换</b>，算出螺丝在这组轮胎里的位置；再用<b>整个 ISM 组件的世界变换</b>，算出螺丝在路上的位置。换回「向前开」，车带着轮胎组前进，同时轮子在组内转动。图里的轮辐和地上那把尺，看的就是这两件事。</p>
+            <p>这里容易高估一次优化：逻辑上只改了左前轮，不等于只往显卡写了一份矩阵。实例缓冲可以按组上传，也可以由支持局部刷新的实现只写脏范围。在 UE4 的 ISM 调用里，还得看调用者是否要求把渲染状态标脏。知道「改了谁」之后，要再看一次「实际搬了多少数据」。</p>
+            <h2 id="three">一条命令，能不能管三个 SceneProxy？</h2>
+            <p>停车场里再加一辆卡车。轿车车身一种网格，卡车车身另一种，两辆车共用同款轮胎。假设材质和渲染设置都合适，我们就按轿车、卡车、轮胎建三个 ISM。三个组件，各有自己的 SceneProxy。</p>
+            <figure id="batch-figure" class="experiment batch-figure" aria-labelledby="batch-title">
+                <div class="stage">
+                    <div class="figure-head"><b id="batch-title">三个组的位置都变了，怎么通知渲染线程？</b></div>
+                    <div class="batch-options" role="group" aria-label="渲染命令的组织方式">
+                        <button type="button" data-batch="split" aria-pressed="true">每组发一条</button><button type="button" data-batch="one" aria-pressed="false">一起发一条</button>
+                    </div>
+                    <div class="batch-map" aria-label="命令到目标 SceneProxy 的对应关系">
+                        <div class="batch-lane-title">渲染命令</div><div class="batch-lane-title">收到更新的渲染对象</div>
+                        <div class="batch-source bs1">命令 1</div><div class="batch-source bs2">命令 2</div><div class="batch-source bs3">命令 3</div>
+                        <div class="batch-target bt1">轿车 SceneProxy</div><div class="batch-target bt2">卡车 SceneProxy</div><div class="batch-target bt3">轮胎 SceneProxy</div>
+                    </div>
+                    <p class="readout" data-batch-readout aria-live="polite">发出 3 条渲染命令，3 个 SceneProxy 各更新自己的实例缓冲。</p>
+                </div>
+                <figcaption>图 2　只切换命令的组织方式。右边始终是同三个对象，三组网格和实例的归属不变。</figcaption>
+            </figure>
+            <p>一条渲染命令，就是一段排好队、轮到渲染线程时执行的代码。它完全可以先更新轿车那组，再更新卡车，最后更新轮胎。到这里就已经能一起提交了，原有的 Vertex Factory（VF，负责让着色器按对应布局读取网格和实例数据）可以照用。</p>
+            <div class="table-wrap"><table>
+                <thead><tr><th scope="col">假设 4 个轮胎都要更新</th><th scope="col">轮胎有几个 SceneProxy</th><th scope="col">这次交给谁</th></tr></thead>
+                <tbody><tr><th scope="row">4 个普通网格组件</th><td>4</td><td>各组件更新自己的世界变换</td></tr>
+                <tr><th scope="row">1 个轮胎 ISM</th><td>1</td><td>这个组更新 4 份实例姿态</td></tr>
+                <tr><th scope="row">三个 ISM 合发通知</th><td>轮胎仍是 1 个</td><td>同一条命令依次更新三个组</td></tr></tbody>
+            </table></div>
+            <p>那 Draw Call 呢？SceneProxy 提供网格批次（<code>FMeshBatch</code>）。渲染器按每一轮要画的东西选材质和着色器，准备绘制命令，再通过 UE 的图形接口 RHI 交给 GPU；能缓存的命令可以跨帧复用。一辆车就算只有一个车身 SceneProxy，车漆和玻璃也可能分开画，阴影还得从灯光的方向再画。图 2 能数出来的是 <b>3 条通知变成了 1 条</b>。至于一帧画了几次、快了多少，要看实际的渲染 pass 和采样数据。</p>
+            <h2 id="source">去源码里找这几步</h2>
+            <p>我按 UE 4.26 的常规静态网格路径读。想跟一遍，先在 <code>FScene::AddPrimitive</code> 里找 <code>CreateSceneProxy</code>，再看 <code>FScene::UpdatePrimitiveTransform</code> 怎样交出新矩阵和包围盒。最后换到 <code>UInstancedStaticMeshComponent::BatchUpdateInstancesTransforms</code>，看它改的是哪个组件里的实例表。数到这里，「组件数」「代理数」「命令数」就都有地方对了。</p>
+            <ul class="references">
+                <li>Epic Games，游戏线程与渲染线程分别拥有哪些数据。<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/threaded-rendering?application_version=4.27">Threaded Rendering · UE 4.27</a></li>
+                <li>Epic Games，从 SceneProxy、Mesh Batch 到实际绘制命令的路径。<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/mesh-drawing-pipeline?application_version=4.27">Mesh Drawing Pipeline · UE 4.27</a></li>
+                <li>Epic Games，同一静态网格怎样在一个 ISM 组件里实例化。<a href="https://dev.epicgames.com/documentation/en-us/unreal-engine/instanced-static-mesh-component-in-unreal-engine">Instanced Static Mesh Component</a></li>
+                <li>想继续看 VF、材质和 Draw Call 的关系，可以接着读我之前的<a href="ue426-rendering-notes.html">《UE 4.26：Shader 变体、PSO 与自定义 VF》</a>。两张图都是为本文自绘的教学示意。</li>
+            </ul>
+        </article></main>
+    </div>
+</body>
+</html>
