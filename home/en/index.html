@@ -83,7 +83,7 @@
         </article>
         <article class="next-post next-post-index">
           <a class="next-post-card" href="/articles/bfv-convex-collision.html" aria-label="Differences Between Chaos, PhysicX, and Havok">
-            <header class="next-post-header"><h1>Differences Between Chaos, PhysicX, and Havok</h1><div class="next-post-meta"><time datetime="2026-11-27">Published Nov 27, 2026</time><span>Graphics Systems</span><span>45 min read + exercises · Chinese</span></div></header>
+            <header class="next-post-header"><h1>Differences Between Chaos, PhysicX, and Havok</h1><div class="next-post-meta"><time datetime="2026-11-27">Published Nov 27, 2026</time><span>Graphics Systems</span><span>20 min read · Chinese</span></div></header>
             <div class="next-post-body"><p>I’ve always wondered why Chaos, Havok and PhysX perform so differently. Looking through CryEngine, Frostbite and UE, I keep seeing the same algorithms underneath: SAT, GJK, GSK. But when I think of games with really damn good physics, Battlefield, Astro Bot and Metal Gear come to mind, and they all use Havok. I can’t think of a PhysX or Chaos game that’s impressed me the same way. Even the order of operations looks familiar: the CPU starts with AABBs or another broad-phase pass, narrows things down with something like box-box SAT, then runs GJK for a precise result. So where does that gap in speed and what you actually see on screen come from? I wanted to sit down and work it out.</p></div>
             <footer class="next-post-footer"><span>Read article <i aria-hidden="true">→</i></span></footer>
           </a>
