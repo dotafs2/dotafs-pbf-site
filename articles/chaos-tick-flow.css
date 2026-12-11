@@ -287,63 +287,66 @@
   }
 }
 
-@media (max-width: 650px) {
-  .tick-flow,
-  .tick-flow tbody {
-    display: block;
+/* Give touch readers the full article width in either orientation. */
+@media (max-width: 1100px), (hover: none) and (pointer: coarse) {
+  html {
+    -webkit-text-size-adjust: 100%;
+    text-size-adjust: 100%;
   }
 
-  .tick-flow colgroup {
-    display: none;
-  }
+  body { font-size: 15px; line-height: 1.6; }
+  .layout { display: block; }
+  nav.toc { display: none; }
+  header.top { height: 42px; padding-inline: 12px; gap: 14px; }
+  main { padding: 12px clamp(10px, 1.6vw, 18px) 48px; }
+  [id], .tick-flow [id], .tick-flow tr[id] { scroll-margin-block-start: 48px; }
 
-  .tick-flow thead {
+  header.top .mobile-toc { display: block; margin: 0 0 0 auto; font-size: 14px; }
+  .mobile-toc summary { padding: 9px 2px 9px 8px; cursor: pointer; }
+  .mobile-toc nav {
     position: absolute;
-    inline-size: 1px;
-    block-size: 1px;
-    overflow: hidden;
-    clip-path: inset(50%);
+    inset-block-start: 100%;
+    inset-inline-end: 0;
+    width: min(19rem, 100%);
+    max-height: calc(100vh - 48px);
+    max-height: min(26rem, calc(100dvh - 48px));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    padding: 6px 8px;
+    background: var(--rail);
+    border: 1px solid var(--line);
   }
+  .mobile-toc nav a { display: block; padding: 6px 10px; }
+  .mobile-toc nav .level-3 { padding-inline-start: 20px; }
 
-  .tick-flow tbody tr {
-    display: grid;
-    grid-template-columns: 2.5rem minmax(0, 1fr);
-    row-gap: 0.28rem;
-    border-block-end: 1px solid var(--line);
-  }
+  article > p { margin-block: 0.5em; }
+  article > h2 { margin-block: 1.2em 0.45em; }
+  article > h3 { margin-block: 1.1em 0.4em; }
+  article > h4 { margin-block: 1em 0.35em; }
+  article > figure { margin-block: 10px 14px; }
 
-  .tick-flow tbody tr:last-child {
-    border-block-end: 0;
-  }
+  .tick-chart { max-inline-size: none; margin-block: 8px 16px; }
+  .tick-flow { font-size: 14px; line-height: 1.5; }
+  .tick-flow caption { text-align: start; margin-bottom: 5px; color: var(--muted); }
+  .tick-num-col { width: 2.5rem; }
+  .tick-action-col { width: 24%; }
+  .tick-flow thead th { padding: 5px 7px; }
+  .tick-flow tbody :is(th, td) { padding: 6px 7px; }
+  .tick-flow .tick-number { padding-inline: 0; }
+  .tick-action code { font-size: 0.72rem; line-height: 1.25; }
+  .tick-body p { margin-block: 0.35em; }
+}
 
-  .tick-flow .tick-boundary {
-    background: var(--tint);
-  }
-
-  .tick-flow .tick-boundary > * {
-    background: transparent;
-  }
-
-  .tick-flow tbody th,
-  .tick-flow tbody td {
-    border-bottom: 0;
-  }
-
-  .tick-flow .tick-number {
-    grid-row: span 2;
-    padding: 0.7rem 0 0;
-    line-height: 1.5;
-  }
-
-  .tick-flow .tick-action {
-    padding: 0.74rem 0.65rem 0 0.15rem;
-  }
-
-  .tick-flow .tick-body {
-    padding: 0 0.65rem 0.82rem 0.15rem;
-  }
-
-  .tick-paths {
-    grid-template-columns: 1fr;
-  }
+@media (max-width: 560px) {
+  body { font-size: 14px; }
+  .tick-flow { font-size: 13.5px; }
+  .tick-num-col { width: 1.9rem; }
+  .tick-action-col { width: 25%; }
+  .tick-flow thead th,
+  .tick-flow tbody :is(th, td) { padding: 5px; }
+  .tick-flow thead th:first-child { padding-inline: 1px; white-space: nowrap; }
+  .tick-flow .tick-number { padding-inline: 0; }
+  .tick-number span { inline-size: 1.4rem; block-size: 1.25rem; }
+  .tick-paths { grid-template-columns: 1fr; }
+  .tick-paths span, .tick-solver span { font-size: inherit; }
 }

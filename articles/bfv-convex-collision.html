@@ -9,27 +9,29 @@
         <style>[data-hull-demo] .bar button { min-height: 44px; } [data-hull-demo="2d"] canvas { cursor: default; touch-action: pan-y; } [data-hull-count] { font: 13px var(--mono); } [data-hull-demo] .readout { min-height: 64px; }</style>         
         <style>article > h3 { margin: 28px 0 10px; font-size: 20px; } article > h4, article > h5 { color: var(--heading); font-weight: 500; } article > h4 { margin: 22px 0 8px; font-size: 17px; } article > h5 { margin: 16px 0 6px; font-size: 16px; } nav.toc .level-2, .mobile-toc .level-2 { color: var(--heading); font-weight: 600; } nav.toc .level-2:not(:first-child), .mobile-toc .level-2:not(:first-of-type) { margin-top: 12px; padding-top: 10px; border-top: 1px solid var(--line); } nav.toc .level-3, .mobile-toc .level-3 { padding-left: 24px; } nav.toc .level-4, nav.toc .level-5 { padding-left: 36px; font-size: 13px; } nav.toc .level-5 { padding-left: 46px; }</style>         
         <style>[data-island-demo] { max-width: 58rem; } [data-island-demo] canvas { height: clamp(255px, 41vw, 468px); touch-action: pan-y; } [data-island-demo] .island-state { display: flex; flex-wrap: wrap; gap: 4px 18px; align-items: baseline; padding: 10px 12px; border-bottom: 1px solid var(--line); font: 13px/1.6 var(--mono); } [data-island-demo] [data-tick] { min-width: 9ch; color: var(--muted); font-variant-numeric: tabular-nums; } [data-island-demo] .bar { gap: 6px 8px; } [data-island-demo] .bar button { min-height: 44px; } [data-island-demo] .readout { font-family: var(--sans); } [data-island-demo] [hidden] { display: none; } [data-island-demo] [data-trace-start] { border-color: #8e9e95; } [data-island-demo] .trace-position { display: inline-flex; align-items: center; gap: 7px; font: 13px var(--mono); } [data-island-demo] .trace-position input { width: clamp(76px, 19vw, 140px); min-height: 36px; } [data-island-demo] .trace-key { display: flex; flex-wrap: wrap; gap: 4px 16px; align-items: center; padding: 6px 12px; color: var(--muted); border-top: 1px solid var(--line); font-size: 13px; } [data-island-demo] .trace-key span { display: inline-flex; align-items: center; gap: 5px; } [data-island-demo] .trace-key i { display: inline-block; width: 18px; border-top: 2px solid #ddd7be; } [data-island-demo] .trace-key .contact-sample { border-top-style: dashed; } [data-island-demo] .trace-key .wave-sample { width: 10px; height: 10px; border: 2px solid #efe2b6; border-radius: 50%; }</style>         
-        <link rel="stylesheet" href="chaos-tick-flow.css">
+        <link rel="stylesheet" href="chaos-tick-flow.css?v=2">
         <style>#epa-demo [hidden] { display: none; } #epa-demo button[aria-pressed="true"] { border-color: var(--accent); color: var(--heading); background: var(--tint); } #eTravelBar label { display: flex; align-items: center; gap: .5rem; flex-wrap: wrap; } #eTravelValue { font-variant-numeric: tabular-nums; } .chaos-solver-compare .step-eq { display: block; margin-top: .3em; white-space: normal; overflow-wrap: anywhere; }</style>         
     </head>     
     <body> 
         <header class="top"> 
             <a class="site" href="../home/">DOTAFS</a> 
             <a href="../home/#articles">学习笔记</a> 
-        </header>         
+            <details class="mobile-toc">
+                <summary>本篇目录</summary>
+                <nav aria-label="本篇目录">
+                    <a class="level-2" href="#q">第一部分　凸包碰撞算法</a>
+                    <a class="level-3" href="#sat">1. SAT · 分离轴</a>
+                    <a class="level-3" href="#gjk">2. GJK · 最近距离</a>
+                    <a class="level-3" href="#epa">3. EPA · 穿透深度</a>
+                    <a class="level-3" href="#gsk">4. Havok GSK · 跨帧缓存</a>
+                    <a class="level-3" href="#island-demo">互动图 · 120 个小球分岛</a>
+                    <a class="level-2" href="#engineering">第二部分　引擎的步进顺序</a>
+                    <a class="level-3" href="#chaos">Chaos · GBF 与 Quasi</a>
+                    <a class="level-3" href="#havok-single-thread-step">Havok · 单线程离散步进</a>
+                </nav>
+            </details>
+        </header>
         <div class="layout">
-            <details class="mobile-toc"> 
-                <summary>本篇目录</summary>                 
-                <a class="level-2" href="#q">第一部分　凸包碰撞算法</a>
-                <a class="level-3" href="#sat">1. SAT · 分离轴</a>
-                <a class="level-3" href="#gjk">2. GJK · 最近距离</a>
-                <a class="level-3" href="#epa">3. EPA · 穿透深度</a>
-                <a class="level-3" href="#gsk">4. Havok GSK · 跨帧缓存</a>
-                <a class="level-3" href="#island-demo">互动图 · 120 个小球分岛</a>
-                <a class="level-2" href="#engineering">第二部分　引擎的步进顺序</a>
-                <a class="level-3" href="#chaos">Chaos · GBF 与 Quasi</a>
-                <a class="level-3" href="#havok-single-thread-step">Havok · 单线程离散步进</a>
-            </details>             
             <nav class="toc" aria-label="目录"> 
                 <a class="level-2" href="#q">第一部分　凸包碰撞算法</a>
                 <a class="level-3" href="#sat">1. SAT · 分离轴</a>
@@ -1506,6 +1508,20 @@ function epaWalk(A,B) {
   draw();schedule();
   window.addEventListener('resize',()=>{S.fit();draw()});
 })();
+
+const mobileToc = document.querySelector('.mobile-toc');
+mobileToc.addEventListener('click', event => {
+  if (event.target.closest('a[href^="#"]')) mobileToc.open = false;
+});
+document.addEventListener('pointerdown', event => {
+  if (mobileToc.open && !mobileToc.contains(event.target)) mobileToc.open = false;
+});
+mobileToc.addEventListener('keydown', event => {
+  if (event.key === 'Escape' && mobileToc.open) {
+    mobileToc.open = false;
+    mobileToc.querySelector('summary').focus();
+  }
+});
 
 // Mark the last linked heading or figure to reach the reading position.
 const tocItems = Array.from(document.querySelectorAll('nav.toc a'), link => ({
